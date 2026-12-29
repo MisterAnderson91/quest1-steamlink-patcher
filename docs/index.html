@@ -53,10 +53,20 @@
   details summary { cursor: pointer; color: var(--accent); }
   footer { color: var(--muted); font-size: 0.85rem; margin-top: 32px; }
   footer a, .card a { color: var(--accent); }
+  .card.alert { border-color: var(--err); }
 </style>
 </head>
 <body>
 <main>
+  <div class="card alert">
+    <p><strong class="err">Not working with the latest SteamVR.</strong> SteamVR's latest update
+      brings Steam Link VR 2.0.25, and with it the in-VR panels (the Preflight warning, loading and
+      error screens) show no text and their buttons don't work.</p>
+    <p>A fix is being tested: please try the
+      <a href="review-fixes/">test version of the patcher</a> instead, and let us know how it goes
+      on the <a href="https://github.com/MisterAnderson91/quest1-steamlink-patcher/issues/1">GitHub issue</a>.</p>
+  </div>
+
   <h1>Steam Link VR for the original Oculus Quest</h1>
   <p class="lead">Valve's Steam Link VR app doesn't run on the Quest 1. This page patches the copy that
     comes with <strong>your own SteamVR install</strong> and installs it on your headset. Everything
