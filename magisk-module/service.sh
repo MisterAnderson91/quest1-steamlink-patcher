@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # SPDX-License-Identifier: MIT
-# Copyright (c) 2026 Gregory Anderson
+# Copyright (c) 2026 MisterAnderson91
 # Wired Steam Link for the Quest 1: keep USB networking (NCM) up.
 #
 # Newer Quest headsets do this themselves when Steam Link asks for it

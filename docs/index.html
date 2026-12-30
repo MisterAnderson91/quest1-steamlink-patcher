@@ -377,7 +377,7 @@ systemDark.addEventListener('change', applyTheme);
           </ul>
           <div class="actions">
             <button id="module-install">Copy to headset and install</button>
-            <a class="button secondary" href="q1_steamlink_usb.zip?v=3679dfa1f0" download>Download module</a>
+            <a class="button secondary" href="q1_steamlink_usb.zip?v=9e6c196ced" download>Download module</a>
           </div>
         </li>
       </ol>
@@ -512,8 +512,8 @@ systemDark.addEventListener('change', applyTheme);
 
 <script src="https://cdn.jsdelivr.net/npm/node-forge@1.4.0/dist/forge.min.js"></script>
 <script type="module">
-import { patchApk, inspectApk, reportUrl, UnsupportedApk } from './apkpatch.js?v=8d0f8cc8e4';
-import { signApk, loadProjectKey } from './apksign.js?v=0d8c051aa9';
+import { patchApk, inspectApk, reportUrl, UnsupportedApk } from './apkpatch.js?v=84cec60fff';
+import { signApk, loadProjectKey } from './apksign.js?v=246d4f264b';
 
 const $ = (id) => document.getElementById(id);
 const logEl = $('log');
@@ -729,7 +729,7 @@ $('install').addEventListener('click', async () => {
   $('choose').disabled = $('patch').disabled = $('install').disabled = true;
   let adb;
   try {
-    const { connectHeadset, installApk } = await import('./adb.js?v=c46199b1fc');
+    const { connectHeadset, installApk } = await import('./adb.js?v=d7283aee97');
     adb = await connectHeadset(log);
     await installApk(adb, patched.bytes, (m) => log(m, m.startsWith('Installed') ? 'ok' : ''),
       async (msg) => window.confirm(msg));
@@ -757,8 +757,8 @@ $('module-install').addEventListener('click', async () => {
   $('module-install').disabled = true;
   let adb;
   try {
-    const zip = await fetchBytes('q1_steamlink_usb.zip?v=3679dfa1f0');
-    const { connectHeadset, installMagiskModule } = await import('./adb.js?v=c46199b1fc');
+    const zip = await fetchBytes('q1_steamlink_usb.zip?v=9e6c196ced');
+    const { connectHeadset, installMagiskModule } = await import('./adb.js?v=d7283aee97');
     adb = await connectHeadset(mlog);
     const ok = await installMagiskModule(adb, zip, (m) => mlog(m, m.startsWith('Installed') ? 'ok' : ''));
     if (ok) setDone(true, 'module-install');
@@ -784,7 +784,7 @@ $('fix-window').addEventListener('click', async () => {
   $('fix-window').disabled = true;
   let adb;
   try {
-    const { connectHeadset, fixStuckWindow } = await import('./adb.js?v=c46199b1fc');
+    const { connectHeadset, fixStuckWindow } = await import('./adb.js?v=d7283aee97');
     adb = await connectHeadset(flog);
     await fixStuckWindow(adb, flog);
     flog('Done. Wait a few seconds for the menu to come back, then open Steam Link again.', 'ok');
@@ -808,7 +808,7 @@ $('save-log').addEventListener('click', async () => {
   $('save-log').disabled = true;
   let adb;
   try {
-    const { connectHeadset, headsetLog } = await import('./adb.js?v=c46199b1fc');
+    const { connectHeadset, headsetLog } = await import('./adb.js?v=d7283aee97');
     adb = await connectHeadset(slog);
     const text = await headsetLog(adb, slog);
     const name = `quest1-log-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.txt`;

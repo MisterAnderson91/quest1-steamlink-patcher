@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 Gregory Anderson
+// Copyright (c) 2026 MisterAnderson91
 //
 // APK v1 (JAR) signing in the browser: META-INF/MANIFEST.MF, QUEST1.SF and
 // QUEST1.RSA (PKCS #7 detached signature over the .SF, SHA-256 with RSA).

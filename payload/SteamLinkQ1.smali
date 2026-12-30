@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Copyright (c) 2026 Gregory Anderson
+# Copyright (c) 2026 MisterAnderson91
 #
 # Subclass of Steam Link's 2D activity, added to the app as classes2.dex
 # (the manifest's launcher activity is renamed to this class). When Steam

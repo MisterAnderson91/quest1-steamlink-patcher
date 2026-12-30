@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-# Copyright (c) 2026 Gregory Anderson
+# Copyright (c) 2026 MisterAnderson91
 """Patch Valve's Steam Link VR app so it runs on the original Oculus Quest (Quest 1).
 
 Takes the Steam Link APK from your own SteamVR install, patches it, signs it

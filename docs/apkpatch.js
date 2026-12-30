@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 Gregory Anderson
+// Copyright (c) 2026 MisterAnderson91
 //
 // Patch Steam Link VR for the Quest 1:
 //   - manifest: cut com.oculus.supportedDevices down to names the Quest 1

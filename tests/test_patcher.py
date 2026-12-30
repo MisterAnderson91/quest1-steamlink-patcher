@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-# Copyright (c) 2026 Gregory Anderson
+# Copyright (c) 2026 MisterAnderson91
 """Regression test for the patcher. Run it with every Steam Link APK you have,
 straight from SteamVR (drivers/vrlink/resources/android-steamlinkvr-release.apk):
 

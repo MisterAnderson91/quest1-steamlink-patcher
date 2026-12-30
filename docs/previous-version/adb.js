@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Copyright (c) 2026 Gregory Anderson
+// Copyright (c) 2026 MisterAnderson91
 //
 // A minimal adb client over WebUSB: connect + authenticate, run shell
 // commands, push a file with the sync protocol, and install an APK.
