@@ -7,22 +7,23 @@
 <meta name="robots" content="noindex">
 <meta name="description" content="Patch Valve's Steam Link VR app to run on the original Oculus Quest, in your browser.">
 <style>
+  /* Colours close to SteamVR's own panels: navy, blue-grey and a bright blue. */
   :root {
-    --bg: #f4f5f7; --card: #ffffff; --text: #1d2228; --muted: #5d6670; --border: #dde1e6;
-    --accent: #1a6fd1; --accent-text: #ffffff; --accent-soft: #e5effb; --ok: #1f8a4c; --err: #c0392b;
-    --code: #eef1f4;
+    --bg: #e8edf2; --bg-top: #d3dee8; --card: #ffffff; --text: #1b2838; --muted: #50647a; --border: #c5d0db;
+    --accent: #0b6cbd; --accent-text: #ffffff; --accent-soft: #dcebf8; --btn: linear-gradient(90deg, #0b74c9, #2459d6);
+    --ok: #2f7d1c; --err: #c5341a; --code: #edf1f5; --art: #2a475e;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #121519; --card: #1b1f24; --text: #e6e9ec; --muted: #9aa3ad; --border: #2c3239;
-      --accent: #4c95ea; --accent-text: #0b1220; --accent-soft: #1c2b3d; --ok: #4cc27f; --err: #ff6b5b;
-      --code: #262b31;
+      --bg: #0e141b; --bg-top: #1f3447; --card: #18222d; --text: #dcdedf; --muted: #a0b2c4; --border: #2a3f53;
+      --accent: #3dadff; --accent-text: #0e141b; --accent-soft: #1d3a53; --btn: linear-gradient(90deg, #06bfff, #3d8bff);
+      --ok: #6fd055; --err: #ff7359; --code: #0f1821; --art: #66b8ec;
     }
   }
   *, ::before, ::after { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
+  body { margin: 0; background: radial-gradient(120% 620px at 50% 0, var(--bg-top), transparent) no-repeat var(--bg); color: var(--text);
          font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  .wrap { max-width: 1120px; margin: 0 auto; padding: 40px 24px 56px; }
+  .wrap { position: relative; max-width: 1120px; margin: 0 auto; padding: 40px 24px 56px; }
   a { color: var(--accent); }
   p { margin: 8px 0; }
   ul { padding-left: 20px; margin: 8px 0; }
@@ -40,6 +41,17 @@
           margin-bottom: 32px; }
   .hero .lead { font-size: 1.08rem; color: var(--muted); margin: 0; max-width: 720px; }
   .hero .source { flex: none; font-size: 0.9rem; white-space: nowrap; margin-top: 10px; }
+
+  .hero h1 svg { width: 1.6em; height: 1.35em; vertical-align: -0.25em; margin-right: 0.3em; }
+
+  /* Sketches in the empty margins of wide windows */
+  .sketch { fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+  .sketch .thin { stroke-width: 1.5; opacity: 0.6; }
+  .hero .sketch { color: var(--accent); stroke-width: 9; }
+  .art { display: none; position: fixed; top: 0; height: 100vh; padding: 32px 0; pointer-events: none;
+         width: min(260px, calc((100vw - 1120px) / 2 - 20px)); color: var(--art); opacity: 0.5; }
+  .art.left { right: calc(50% + 560px); } .art.right { left: calc(50% + 560px); }
+  @media (min-width: 1380px) { .art { display: block; } }
 
   /* Cards and layout */
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 24px; }
@@ -69,7 +81,7 @@
   .steps > li { position: relative; padding: 0 0 32px 56px; counter-increment: step; margin: 0; }
   .steps > li:last-child { padding-bottom: 0; }
   .steps > li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 36px; height: 36px;
-                        border-radius: 50%; background: var(--accent); color: var(--accent-text);
+                        border-radius: 50%; background: var(--btn) border-box; color: var(--accent-text);
                         font-weight: 700; display: grid; place-items: center; }
   .steps > li::after { content: ""; position: absolute; left: 17px; top: 44px; bottom: 8px; width: 2px;
                        background: var(--border); }
@@ -99,11 +111,13 @@
   .side .muted { font-size: 0.85rem; margin-bottom: 0; }
 
   /* Buttons */
-  button, .button { font: inherit; padding: 9px 18px; border-radius: 8px; border: 1px solid var(--accent);
-           background: var(--accent); color: var(--accent-text); cursor: pointer; text-decoration: none;
+  button, .button { font: inherit; padding: 9px 18px; border-radius: 6px; border: 1px solid transparent;
+           background: var(--btn) border-box; color: var(--accent-text); cursor: pointer; text-decoration: none;
            display: inline-block; font-weight: 500; }
-  button.secondary, .button.secondary { background: transparent; color: var(--accent); }
-  button:disabled { opacity: 0.45; cursor: default; }
+  button:hover:not(:disabled), .button:hover { filter: brightness(1.12); }
+  button.secondary, .button.secondary { background: transparent; border-color: var(--accent); color: var(--accent); }
+  button:disabled, button.secondary:disabled { background: var(--code); border-color: var(--border); color: var(--muted);
+           opacity: 0.8; cursor: default; }
   button.small { padding: 4px 10px; font-size: 0.85rem; font-weight: 400; }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 12px 0 4px; }
   .card a.button:not(.secondary) { color: var(--accent-text); }
@@ -160,10 +174,61 @@
 </style>
 </head>
 <body>
+<svg class="art sketch left" viewBox="0 0 240 800" aria-hidden="true">
+  <!-- a Quest 1: flat front with a camera in each corner, fabric sides, stiff arms, top strap -->
+  <g>
+    <path d="M40 112c14-5 82-14 104-14 13 0 19 7 19 19v74c0 13-6 19-19 20-24 1-84-4-103-8-13-3-19-10-20-21l-3-46c-1-13 8-19 22-24z"/>
+    <path class="thin" d="M44 120c16-5 78-13 98-13 9 0 13 4 13 13v69c0 9-4 13-13 13-24 0-80-4-97-7-10-2-15-7-15-15l-3-40c0-11 6-16 17-20z"/>
+    <circle cx="38" cy="131" r="7"/><circle cx="38" cy="131" r="2.5"/>
+    <circle cx="144" cy="119" r="7.5"/><circle cx="144" cy="119" r="2.5"/>
+    <circle cx="43" cy="184" r="7"/><circle cx="43" cy="184" r="2.5"/>
+    <circle cx="142" cy="190" r="7.5"/><circle cx="142" cy="190" r="2.5"/>
+    <path d="M150 99c18 1 32 4 42 9 7 4 9 9 9 16M201 159v10c0 9-3 14-11 19-10 7-22 15-38 22"/>
+    <path class="thin" d="M172 105v28M172 163v37M180 108v23M180 163v32M188 112v17M188 162v27M165 118h32M165 172h35M165 186h26"/>
+    <path d="M198 113c5 2 8 5 10 9M209 153v11c0 8-4 13-12 17"/>
+    <path d="M171 146c-1-7 3-11 10-12 22-3 34-13 41-33l10 4c-3 32-19 53-48 56-8 1-12-5-13-15z"/>
+    <circle class="thin" cx="183" cy="147" r="5"/>
+    <path d="M222 101c-3-26-20-48-46-56M232 105c0-34-22-62-56-72"/>
+    <path d="M88 102c4-38 30-66 66-72 8-1 16-1 22 0v12c-6-1-12-1-18 0-28 5-48 26-52 54"/>
+    <path class="thin" d="M97 92l14 3M103 76l13 6M114 61l11 8"/>
+  </g>
+  <path class="thin" d="M30 292h10M35 287v10M196 268h10M201 263v10M120 312h8M124 308v8"/>
+  <!-- a pair of ringed controllers -->
+  <g transform="rotate(-14 80 470)">
+    <ellipse cx="80" cy="404" rx="58" ry="36"/><ellipse class="thin" cx="80" cy="404" rx="46" ry="25"/>
+    <path d="M46 432c-4 22 6 34 12 46l8 78c1 12 27 12 28 0l8-78c6-12 16-24 12-46"/>
+    <path d="M46 432c14 12 54 12 68 0"/>
+    <circle cx="70" cy="458" r="10"/><circle class="thin" cx="70" cy="458" r="4"/><circle cx="94" cy="452" r="4"/><circle cx="97" cy="466" r="4"/>
+    <path class="thin" d="M68 500h24M69 512h22M70 524h20"/>
+  </g>
+  <g transform="translate(250 190) scale(-1 1) rotate(-10 80 470)">
+    <ellipse cx="80" cy="404" rx="58" ry="36"/><ellipse class="thin" cx="80" cy="404" rx="46" ry="25"/>
+    <path d="M46 432c-4 22 6 34 12 46l8 78c1 12 27 12 28 0l8-78c6-12 16-24 12-46"/>
+    <path d="M46 432c14 12 54 12 68 0"/>
+    <circle cx="70" cy="458" r="10"/><circle class="thin" cx="70" cy="458" r="4"/><circle cx="94" cy="452" r="4"/><circle cx="97" cy="466" r="4"/>
+    <path class="thin" d="M68 500h24M69 512h22M70 524h20"/>
+  </g>
+</svg>
+<svg class="art sketch right" viewBox="0 0 240 800" aria-hidden="true">
+  <!-- wisps of steam off a gaming PC -->
+  <path d="M92 150c-18-16 14-28 0-48s10-28 2-44M124 150c-18-18 16-32 0-56s12-34 2-56M156 150c-18-16 14-28 0-48s10-28 2-44"/>
+  <path d="M62 172h124l18-14H82zM62 172v172h124V172M186 344l18-14V158"/>
+  <circle cx="124" cy="224" r="32"/><circle class="thin" cx="124" cy="224" r="7"/>
+  <path class="thin" d="M124 217c-4-14 6-20 14-20M131 224c14-4 20 6 20 14M124 231c4 14-6 20-14 20M117 224c-14 4-20-6-20-14"/>
+  <path class="thin" d="M78 282h92M78 294h92M78 306h92"/><circle cx="84" cy="326" r="4"/><path d="M98 326h26"/>
+  <!-- wireless -->
+  <path d="M104 446a28 28 0 0 1 40 0M86 426a54 54 0 0 1 76 0M68 406a80 80 0 0 1 112 0"/><circle cx="124" cy="464" r="4"/>
+  <path class="thin" d="M30 392h10M35 387v10M204 470h10M209 465v10"/>
+  <!-- a USB cable -->
+  <path d="M124 520c0 46-78 38-78 86s136 26 136 78c0 20-22 26-40 26"/>
+  <path d="M142 696h-40c-6 0-8 4-8 8v12c0 4 2 8 8 8h40zM94 702H72c-5 0-6 3-6 8s1 8 6 8h22"/>
+  <path class="thin" d="M74 710h12M108 704v12M116 704v12"/>
+  <path d="M112 520h24v-18h-24zM117 502v-10h14v10"/>
+</svg>
 <div class="wrap">
   <header class="hero">
     <div>
-      <h1>Steam Link VR for the original Oculus Quest</h1>
+      <h1><svg class="sketch" viewBox="8 24 230 194" aria-hidden="true"><path d="M40 112c14-5 82-14 104-14 13 0 19 7 19 19v74c0 13-6 19-19 20-24 1-84-4-103-8-13-3-19-10-20-21l-3-46c-1-13 8-19 22-24z"/><circle cx="46" cy="134" r="7"/><circle cx="136" cy="123" r="7"/><circle cx="50" cy="180" r="7"/><circle cx="136" cy="186" r="7"/><path d="M163 101c26 2 38 8 38 24M201 162c0 22-12 30-40 44M96 98c6-38 38-66 74-62 34 4 56 32 54 66-3 26-18 44-44 48"/></svg>Steam Link VR for the original Oculus Quest</h1>
       <p class="lead">Valve's Steam Link VR app doesn't run on the Quest 1. This page patches the copy that
         comes with <strong>your own SteamVR install</strong> and installs it on your headset. Everything
         happens in your browser; nothing is uploaded.</p>
