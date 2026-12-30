@@ -117,8 +117,8 @@
   button.secondary, .button.secondary { background: transparent; border-color: var(--accent); color: var(--accent); }
   button:disabled, button.secondary:disabled { background: var(--code); border-color: var(--border); color: var(--muted);
            opacity: 0.8; cursor: default; }
-  /* The step worked: green, with a tick. */
-  button.done, button.secondary.done, button.done:disabled, button.secondary.done:disabled, .card a.button.secondary.done {
+  /* The step worked: green, with a tick (main buttons only, not the outline ones). */
+  button.done, button.done:disabled {
            background: var(--btn-done) border-box; border-color: transparent; color: var(--accent-text); opacity: 1; }
   .done::after { content: " \2713"; }
   button.small { padding: 4px 10px; font-size: 0.85rem; font-weight: 400; }
@@ -342,7 +342,7 @@
           </ul>
           <div class="actions">
             <button id="module-install">Copy to headset and install</button>
-            <a id="module-download" class="button secondary" href="q1_steamlink_usb.zip?v=8277b119eb" download>Download module</a>
+            <a class="button secondary" href="q1_steamlink_usb.zip?v=8277b119eb" download>Download module</a>
           </div>
         </li>
       </ol>
@@ -583,7 +583,7 @@ async function chooseFile(file) {
   chosenFile = null;
   logEl.textContent = '';
   patched = null;
-  setDone(false, 'choose', 'patch', 'install', 'download');
+  setDone(false, 'choose', 'patch', 'install');
   $('patch').disabled = $('install').disabled = $('download').disabled = true;
   $('unsupported').hidden = true;
   $('apk-name').textContent = file ? file.name : 'No file chosen';
@@ -642,7 +642,7 @@ function showUnsupported(version, problems, fatal) {
 $('patch').addEventListener('click', async () => {
   logEl.textContent = '';
   $('unsupported').hidden = true;
-  setDone(false, 'patch', 'install', 'download');
+  setDone(false, 'patch', 'install');
   $('choose').disabled = $('patch').disabled = $('install').disabled = $('download').disabled = true;
   try {
     const apk = new Uint8Array(await chosenFile.arrayBuffer());
@@ -671,7 +671,6 @@ $('download').addEventListener('click', () => {
   const a = Object.assign(document.createElement('a'), { href: url, download: patched.name });
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
-  setDone(true, 'download');
 });
 
 $('install').addEventListener('click', async () => {
@@ -724,8 +723,6 @@ $('module-install').addEventListener('click', async () => {
   }
 });
 
-$('module-download').addEventListener('click', () => setDone(true, 'module-download'));
-
 $('fix-window').addEventListener('click', async () => {
   const flog = (msg, cls) => {
     const line = document.createElement('div');
@@ -734,7 +731,6 @@ $('fix-window').addEventListener('click', async () => {
     $('fix-window-status').append(line);
   };
   $('fix-window-status').textContent = '';
-  setDone(false, 'fix-window');
   $('fix-window').disabled = true;
   let adb;
   try {
@@ -742,7 +738,6 @@ $('fix-window').addEventListener('click', async () => {
     adb = await connectHeadset(flog);
     await fixStuckWindow(adb, flog);
     flog('Done. Wait a few seconds for the menu to come back, then open Steam Link again.', 'ok');
-    setDone(true, 'fix-window');
   } catch (e) {
     flog(`Error: ${e.message}`, 'err');
     console.error(e);
@@ -760,7 +755,6 @@ $('save-log').addEventListener('click', async () => {
     $('save-log-status').append(line);
   };
   $('save-log-status').textContent = '';
-  setDone(false, 'save-log');
   $('save-log').disabled = true;
   let adb;
   try {
@@ -772,7 +766,6 @@ $('save-log').addEventListener('click', async () => {
     Object.assign(document.createElement('a'), { href: url, download: name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
     slog(`Saved ${name} (${Math.round(text.length / 1024)} KB) to your downloads.`, 'ok');
-    setDone(true, 'save-log');
   } catch (e) {
     slog(`Error: ${e.message}`, 'err');
     console.error(e);
