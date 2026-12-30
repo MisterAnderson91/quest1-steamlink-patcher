@@ -2,13 +2,641 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Quest 1 Steam Link Patcher</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quest 1 Steam Link Patcher (test)</title>
 <meta name="robots" content="noindex">
-<meta http-equiv="refresh" content="0; url=../">
-<link rel="canonical" href="https://misteranderson91.github.io/quest1-steamlink-patcher/">
-<script>location.replace('../');</script>
+<meta name="description" content="Patch Valve's Steam Link VR app to run on the original Oculus Quest, in your browser.">
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #ffffff; --text: #1d2228; --muted: #5d6670; --border: #dde1e6;
+    --accent: #1a6fd1; --accent-text: #ffffff; --accent-soft: #e5effb; --ok: #1f8a4c; --err: #c0392b;
+    --code: #eef1f4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121519; --card: #1b1f24; --text: #e6e9ec; --muted: #9aa3ad; --border: #2c3239;
+      --accent: #4c95ea; --accent-text: #0b1220; --accent-soft: #1c2b3d; --ok: #4cc27f; --err: #ff6b5b;
+      --code: #262b31;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 40px 24px 56px; }
+  a { color: var(--accent); }
+  p { margin: 8px 0; }
+  ul { padding-left: 20px; margin: 8px 0; }
+  li + li { margin-top: 4px; }
+  h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 10px; letter-spacing: -0.01em; }
+  h2 { font-size: 1.2rem; margin: 0 0 12px; }
+  h3 { font-size: 1rem; margin: 0 0 4px; }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: 0.88em;
+         overflow-wrap: anywhere; }
+  .muted { color: var(--muted); font-size: 0.92rem; }
+  .ok { color: var(--ok); } .err { color: var(--err); }
+
+  /* Header */
+  .hero { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px;
+          margin-bottom: 32px; }
+  .hero .lead { font-size: 1.08rem; color: var(--muted); margin: 0; max-width: 720px; }
+  .hero .source { flex: none; font-size: 0.9rem; white-space: nowrap; margin-top: 10px; }
+
+  /* Cards and layout */
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 24px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; grid-template-areas: "steps side";
+            gap: 24px; align-items: start; }
+  .steps-panel { grid-area: steps; }
+  .side { grid-area: side; display: grid; gap: 16px; position: sticky; top: 24px; }
+  .more { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 24px; align-items: start; }
+  #changes { margin-top: 24px; }
+  @media (max-width: 920px) {
+    .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "side" "steps"; }
+    .side { position: static; }
+    .side nav { display: none; }
+    .more { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 600px) {
+    .wrap { padding: 24px 14px 40px; }
+    .hero { flex-direction: column; gap: 4px; margin-bottom: 20px; }
+    h1 { font-size: 1.6rem; }
+    .card { padding: 18px 16px; }
+  }
+
+  /* The numbered steps, joined by a line */
+  .steps { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+  .steps > li { position: relative; padding: 0 0 32px 56px; counter-increment: step; margin: 0; }
+  .steps > li:last-child { padding-bottom: 0; }
+  .steps > li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 36px; height: 36px;
+                        border-radius: 50%; background: var(--accent); color: var(--accent-text);
+                        font-weight: 700; display: grid; place-items: center; }
+  .steps > li::after { content: ""; position: absolute; left: 17px; top: 44px; bottom: 8px; width: 2px;
+                       background: var(--border); }
+  .steps > li:last-child::after { display: none; }
+  .steps h2 { font-size: 1.15rem; margin: 5px 0 4px; }
+  @media (max-width: 600px) {
+    .steps > li { padding-left: 44px; }
+    .steps > li::before { width: 30px; height: 30px; font-size: 0.9rem; }
+    .steps > li::after { left: 14px; top: 38px; }
+  }
+  .tips { color: var(--muted); font-size: 0.92rem; margin-top: 12px; }
+
+  /* Before you start: a checklist */
+  .checklist { list-style: none; padding: 0; margin: 0; }
+  .checklist li { position: relative; padding-left: 30px; margin: 0 0 12px; font-size: 0.95rem; }
+  .checklist li::before { content: "✓"; position: absolute; left: 0; top: 1px; width: 20px; height: 20px;
+                          border-radius: 50%; background: var(--accent-soft); color: var(--accent);
+                          font-size: 0.75rem; font-weight: 700; display: grid; place-items: center; }
+  .checklist strong { display: block; }
+  .jump { list-style: none; padding: 0; margin: 0; font-size: 0.95rem; }
+  .jump li + li { margin-top: 6px; }
+  .side h2 { font-size: 1.05rem; }
+
+  /* Buttons */
+  button, .button { font: inherit; padding: 9px 18px; border-radius: 8px; border: 1px solid var(--accent);
+           background: var(--accent); color: var(--accent-text); cursor: pointer; text-decoration: none;
+           display: inline-block; font-weight: 500; }
+  button.secondary, .button.secondary { background: transparent; color: var(--accent); }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button.small { padding: 4px 10px; font-size: 0.85rem; font-weight: 400; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 12px 0 4px; }
+  .card a.button:not(.secondary) { color: var(--accent-text); }
+
+  /* Where to find the APK (filled in by the script) */
+  .path { margin: 10px 0; }
+  .path-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 2px; }
+  .path-row code { flex: 1 1 320px; padding: 6px 8px; }
+  #apk-name { color: var(--muted); overflow-wrap: anywhere; }
+  details { margin: 8px 0; }
+  details summary { cursor: pointer; color: var(--accent); }
+
+  /* Logs */
+  #log, .log { background: var(--code); border-radius: 8px; padding: 10px 12px; margin-top: 12px;
+         font: 0.85rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+         white-space: pre-wrap; overflow-wrap: anywhere; }
+  #log:empty, .log:empty { display: none; }
+  .notice { border: 1px solid var(--err); border-left-width: 4px; border-radius: 8px; padding: 4px 14px;
+            margin-top: 12px; }
+  .notice ul { margin: 4px 0; } .notice li { overflow-wrap: anywhere; }
+  .warning { border-color: var(--err); margin-bottom: 24px; }
+
+  /* Lower sections */
+  .item + .item { border-top: 1px solid var(--border); margin-top: 18px; padding-top: 18px; }
+  .badge { display: inline-block; font-size: 0.75rem; font-weight: 600; color: var(--err);
+           border: 1px solid currentColor; border-radius: 999px; padding: 1px 9px; margin-left: 6px;
+           vertical-align: 2px; }
+  .changes { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px;
+             margin: 4px 0 16px; }
+  .changes div { background: var(--bg); border-radius: 8px; padding: 14px 16px; font-size: 0.92rem; }
+  .changes h3 { font-size: 0.95rem; }
+  .changes p { margin: 0; color: var(--muted); }
+
+  footer { color: var(--muted); font-size: 0.85rem; margin-top: 40px; padding-top: 20px;
+           border-top: 1px solid var(--border); }
+  footer p { margin: 4px 0; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
 </head>
 <body>
-<p>The test version is now the main patcher: <a href="../">go to the patcher</a>.</p>
+<div class="wrap">
+  <header class="hero">
+    <div>
+      <h1>Steam Link VR for the original Oculus Quest</h1>
+      <p class="lead">Valve's Steam Link VR app doesn't run on the Quest 1. This page patches the copy that
+        comes with <strong>your own SteamVR install</strong> and installs it on your headset. Everything
+        happens in your browser; nothing is uploaded.</p>
+    </div>
+    <a class="source" href="https://github.com/MisterAnderson91/quest1-steamlink-patcher">Source on GitHub</a>
+  </header>
+
+  <div class="card warning"><strong>Test version</strong> of a new layout for this page. The patcher
+    itself is the same as on the <a href="../">main page</a>.</div>
+
+  <div class="card warning" id="browser-warning" hidden>
+    <p class="err"><strong>This browser can't talk to the headset over USB.</strong> Use Chrome, Edge,
+      Brave or another Chromium browser on a computer. You can still patch the app here and install the
+      download with SideQuest.</p>
+  </div>
+
+  <div class="layout">
+    <section class="card steps-panel" aria-label="Patch and install">
+      <ol class="steps">
+        <li>
+          <h2>Choose the Steam Link app from SteamVR</h2>
+          <p>Pick <code>android-steamlinkvr-release.apk</code> from your SteamVR folder.</p>
+          <div id="paths-mine"></div>
+          <div class="actions">
+            <button id="choose">Choose APK</button>
+            <input type="file" id="apk" accept=".apk" hidden>
+            <span id="apk-name">No file chosen</span>
+          </div>
+          <details id="paths-other-box">
+            <summary>Other platforms</summary>
+            <div id="paths-other"></div>
+          </details>
+          <p class="muted">SteamVR in another Steam library? Look under that library's
+            <code>steamapps/common/SteamVR</code>. Already have an APK patched by this page or the script?
+            Choose it to install it again without patching.</p>
+        </li>
+
+        <li>
+          <h2>Patch</h2>
+          <p>Takes a few seconds; the log shows what was changed.</p>
+          <div class="actions"><button id="patch" disabled>Patch the app</button></div>
+          <div id="log"></div>
+          <div id="unsupported" class="notice" hidden>
+            <p><strong id="unsupported-title"></strong></p>
+            <ul id="unsupported-problems"></ul>
+            <p id="unsupported-effect"></p>
+            <p>This usually just means Valve has updated Steam Link and the patcher needs an update too.
+              Please let us know: the button opens a bug report with the version and the log filled in.</p>
+            <p><a id="unsupported-report" class="button" target="_blank" rel="noopener">Report this version</a>
+              <a class="button secondary" target="_blank" rel="noopener"
+                href="https://github.com/MisterAnderson91/quest1-steamlink-patcher/issues">See if it's already reported</a></p>
+            <p class="muted">Until it's fixed, the Steam Link from an older SteamVR may work: in Steam, open
+              SteamVR's Properties, choose the <code>previous</code> beta under Betas, then patch the APK it
+              installs.</p>
+          </div>
+        </li>
+
+        <li>
+          <h2>Install on the headset</h2>
+          <p>Plug the headset into this computer with USB and put it on.</p>
+          <div class="actions">
+            <button id="install" disabled>Connect and install</button>
+            <button id="download" class="secondary" disabled>Download the patched APK</button>
+          </div>
+          <ul class="tips">
+            <li>Close SideQuest and any other adb first (run <code>adb kill-server</code>); only one program
+              can talk to the headset at a time.</li>
+            <li>The headset asks to allow USB debugging from this browser: tick "Always allow".</li>
+            <li>If it also asks to allow access to files, answer that first if you can. The headset then
+              reconnects briefly; the page waits for it and carries on.</li>
+            <li>Linux: if the headset isn't in the list, your user may need permission for USB devices (a
+              udev rule for Oculus, vendor ID <code>2833</code>).</li>
+          </ul>
+        </li>
+
+        <li>
+          <h2>Connect and play</h2>
+          <p>On the headset, open <strong>Steam Link</strong> from <strong>Unknown Sources</strong>, pair it
+            with your PC, start SteamVR and connect.</p>
+          <p class="muted">After a SteamVR update, patch the new app again: it installs over the old one and
+            keeps your pairing.</p>
+        </li>
+      </ol>
+    </section>
+
+    <aside class="side">
+      <section class="card">
+        <h2>Before you start</h2>
+        <ul class="checklist">
+          <li><strong>Developer mode on</strong> You need a Meta developer account in a verified developer
+            organization. Then, in the Meta Horizon phone app: headset icon → your headset →
+            Headset Settings → Developer Mode → on.
+            <a href="https://developers.meta.com/horizon/documentation/android-apps/enable-developer-mode/">Meta's
+            guide</a></li>
+          <li><strong>A data USB-C cable</strong> Charge-only cables don't work.</li>
+          <li><strong>Chrome, Edge or Brave</strong> On a computer, to install from this page.</li>
+          <li><strong>Windows only: ADB drivers</strong> Install Meta's
+            <a href="https://developers.meta.com/horizon/downloads/package/oculus-adb-drivers/">Oculus ADB
+            Drivers</a> (unzip, then right-click <code>android_winusb.inf</code> → Install).</li>
+        </ul>
+        <p class="muted">Meta no longer supports the Quest 1. If the Developer Mode switch doesn't appear
+          for yours in today's Horizon app, please
+          <a href="https://github.com/MisterAnderson91/quest1-steamlink-patcher/issues">open an issue</a>.</p>
+      </section>
+      <nav class="card" aria-label="More on this page">
+        <h2>More</h2>
+        <ul class="jump">
+          <li><a href="#troubleshooting">Troubleshooting and logs</a></li>
+          <li><a href="#wired">Wired streaming over USB</a> <span class="muted">(rooted only)</span></li>
+          <li><a href="#changes">What the patch changes</a></li>
+        </ul>
+      </nav>
+    </aside>
+  </div>
+
+  <div class="more">
+    <section class="card" id="troubleshooting">
+      <h2>Troubleshooting</h2>
+      <div class="item">
+        <h3>Blank or missing Steam Link window</h3>
+        <p>A Quest 1 system bug, mostly after minimizing a window. Restart the headset, or use this button
+          to close Steam Link and restart the headset's menu (takes a few seconds), then open Steam Link
+          again.</p>
+        <div class="actions"><button id="fix-window" class="secondary">Connect and fix the window</button></div>
+        <div id="fix-window-status" class="log"></div>
+      </div>
+      <div class="item">
+        <h3>Stuck on "Connecting", or a black screen with loading dots</h3>
+        <p>SteamVR on the PC may be stuck from an earlier session. Quit SteamVR on the PC and connect again;
+          if it won't quit, restart the PC (on Linux, <code>pkill -9 vrserver</code> also works).</p>
+      </div>
+      <div class="item">
+        <h3>Anything else</h3>
+        <p>Make the problem happen, then save the headset's log straight away, before restarting the
+          headset (a restart clears it), and attach the file to an
+          <a href="https://github.com/MisterAnderson91/quest1-steamlink-patcher/issues">issue</a>.</p>
+        <div class="actions"><button id="save-log" class="secondary">Connect and save log</button></div>
+        <div id="save-log-status" class="log"></div>
+        <p class="muted">The log can include your network names and addresses; look through it before
+          posting it publicly.</p>
+        <details>
+          <summary>What's in the log</summary>
+          <p class="muted">The firmware, the Steam Link version and which patch it has, the wired-streaming
+            module's state and Steam Link's connection log. On rooted headsets adb briefly restarts as root
+            to check the module, then switches back. Saving also makes the headset keep a longer log until
+            it restarts, so if the start of the problem is missing, make it happen again and save again.</p>
+        </details>
+      </div>
+    </section>
+
+    <section class="card" id="wired">
+      <h2>Wired streaming over USB <span class="badge">Rooted headsets only</span></h2>
+      <p>Wireless streaming works without any of this. The Quest 1 can't do Steam Link's wired mode by
+        itself: its USB network mode is locked away. On a headset with an unlocked bootloader, root and
+        <strong>Magisk</strong>, a small Magisk module from this project turns it on. Steam Link then
+        streams over the cable with Wi-Fi as a backup (or the cable alone with Wi-Fi off).</p>
+      <ul class="tips">
+        <li>Needs: an original Quest on its final firmware, bootloader unlocked (e.g. with QuestStack, which
+          <strong>wipes the headset</strong>), Magisk installed, and the patched Steam Link from above.</li>
+        <li>Your PC needs no setup: the headset gives it its address on the cable automatically. Tested
+          streaming from SteamOS; Windows should work (it has the USB network driver built in) but is
+          untested.</li>
+        <li>The module sets the headset's cable address to <code>10.86.13.37</code> and the PC's to
+          <code>10.86.13.38</code>. Remove it any time in the Magisk app (Modules), then restart.</li>
+      </ul>
+      <div class="actions">
+        <button id="module-install">Copy to headset and install</button>
+        <a class="button secondary" href="q1_steamlink_usb.zip?v=8277b119eb" download>Download module</a>
+      </div>
+      <div id="module-log" class="log"></div>
+    </section>
+  </div>
+
+  <section class="card" id="changes">
+    <h2>What the patch changes</h2>
+    <div class="changes">
+      <div>
+        <h3>Supported devices</h3>
+        <p>The Quest 1 crashes on device names it doesn't know ("quest3"), so the app's device list is cut
+          down to names it knows.</p>
+      </div>
+      <div>
+        <h3>Display 0</h3>
+        <p>On the Quest 1 the VR part of the app opens on the 2D window's hidden screen and never shows. A
+          small extra class added to the app opens it on the main display instead.</p>
+      </div>
+      <div>
+        <h3>Quest 1 identity</h3>
+        <p>SteamVR sees an "Oculus Quest" with Quest 1 Touch controllers.</p>
+      </div>
+      <div>
+        <h3>In-VR panels</h3>
+        <p>The warning, loading and error panels in VR are small web pages, too new for the Quest 1's
+          built-in browser. Their scripts are rewritten to work on it, and a small fix in the app's native
+          library stops it crashing when a panel button is used.</p>
+      </div>
+    </div>
+    <p class="muted">Apart from those panel fixes, Valve's own code isn't modified. Every patched app is
+      signed with the same, deliberately public key (<a href="signing-key.pem">signing-key.pem</a>), so
+      updates install in place from any computer. The trade-off: anyone could sign an app with it, so only
+      install Steam Link builds you made yourself.</p>
+    <details>
+      <summary>Known issues</summary>
+      <ul>
+        <li>Wired (USB) streaming needs a rooted headset with Magisk and the module above; stock headsets
+          stream over Wi-Fi only.</li>
+        <li>A minimized 2D window sometimes won't come back or shows up blank (a Quest 1 system bug).
+          Restart the headset, or use "Connect and fix the window" under Troubleshooting.</li>
+      </ul>
+    </details>
+  </section>
+
+  <footer>
+    <p>Problems? <a href="https://github.com/MisterAnderson91/quest1-steamlink-patcher/issues">Open an
+      issue</a> and include the log from the page or the headset.</p>
+    <p>Not affiliated with Valve or Meta. Steam Link and SteamVR are Valve's; this page doesn't include or
+      redistribute Valve's app. Source, a command-line version and issues:
+      <a href="https://github.com/MisterAnderson91/quest1-steamlink-patcher">GitHub</a>. MIT licensed.</p>
+    <p><a href="../previous-version/">Previous version of the patcher</a> (Steam Link VR 2.0.24 and older).</p>
+  </footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/node-forge@1.4.0/dist/forge.min.js"></script>
+<script type="module">
+import { patchApk, inspectApk, reportUrl, UnsupportedApk } from './apkpatch.js?v=8d0f8cc8e4';
+import { signApk, loadProjectKey } from './apksign.js?v=0d8c051aa9';
+
+const $ = (id) => document.getElementById(id);
+const logEl = $('log');
+let patched = null; // { name, bytes }
+
+async function fetchBytes(url) {
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error(`couldn't load ${url.split('?')[0]} (HTTP ${resp.status}); reload the page and try again`);
+  return new Uint8Array(await resp.arrayBuffer());
+}
+
+function log(msg, cls) {
+  const line = document.createElement('div');
+  line.textContent = msg;
+  if (cls) line.className = cls;
+  logEl.append(line);
+}
+
+// --- Where the APK is, per platform ----------------------------------------------
+
+const RESOURCES = 'steamapps/common/SteamVR/drivers/vrlink/resources';
+const PATHS = [
+  { os: 'windows', label: 'Windows', path: `C:\\Program Files (x86)\\Steam\\${RESOURCES.replaceAll('/', '\\')}\\`,
+    tip: 'In the file picker, paste it into the "File name" box and press Enter.' },
+  { os: 'linux', label: 'Linux / SteamOS', path: `~/.local/share/Steam/${RESOURCES}/`,
+    tip: 'In the file picker, press Ctrl+L, paste it and press Enter.' },
+  { os: 'linux', label: 'Linux, Flatpak Steam', path: `~/.var/app/com.valvesoftware.Steam/.local/share/Steam/${RESOURCES}/`,
+    tip: 'In the file picker, press Ctrl+L, paste it and press Enter.' },
+  { os: 'mac', label: 'macOS', path: null,
+    tip: "SteamVR doesn't run on macOS. Copy the APK over from your gaming PC (its folder is listed under "
+      + '"Other platforms"), then choose it here.' },
+];
+
+function detectOs() {
+  const p = (navigator.userAgentData?.platform || navigator.platform || '').toLowerCase();
+  if (p.includes('win')) return 'windows';
+  if (p.includes('mac')) return 'mac';
+  if (p.includes('linux') || p.includes('x11') || p.includes('cros')) return 'linux';
+  return null;
+}
+
+function pathBlock({ label, path, tip }) {
+  const div = document.createElement('div');
+  div.className = 'path';
+  const title = document.createElement('div');
+  title.innerHTML = `<strong></strong>`;
+  title.firstChild.textContent = label;
+  div.append(title);
+  if (path) {
+    const row = document.createElement('div');
+    row.className = 'path-row';
+    const code = document.createElement('code');
+    code.textContent = path;
+    const copy = document.createElement('button');
+    copy.className = 'secondary small';
+    copy.textContent = 'Copy path';
+    copy.onclick = async () => {
+      await navigator.clipboard.writeText(path);
+      copy.textContent = 'Copied';
+      setTimeout(() => { copy.textContent = 'Copy path'; }, 1500);
+    };
+    row.append(code, copy);
+    div.append(row);
+  }
+  const t = document.createElement('div');
+  t.className = 'muted';
+  t.textContent = tip;
+  div.append(t);
+  return div;
+}
+
+const myOs = detectOs();
+for (const p of PATHS) $(p.os === myOs ? 'paths-mine' : 'paths-other').append(pathBlock(p));
+if (!myOs) $('paths-other-box').open = true;
+
+// Chrome's newer picker remembers the last folder per id, so after the first
+// time it opens straight in SteamVR's folder.
+$('choose').addEventListener('click', async () => {
+  if (!window.showOpenFilePicker) { $('apk').click(); return; }
+  try {
+    const [handle] = await window.showOpenFilePicker({
+      id: 'steamlink-apk',
+      types: [{ description: 'Android app', accept: { 'application/vnd.android.package-archive': ['.apk'] } }],
+    });
+    chooseFile(await handle.getFile());
+  } catch (e) {
+    if (e.name !== 'AbortError') log(`Error: ${e.message}`, 'err');
+  }
+});
+
+$('apk').addEventListener('change', () => chooseFile($('apk').files[0]));
+
+let chosenFile = null;
+
+async function chooseFile(file) {
+  chosenFile = file || null;
+  logEl.textContent = '';
+  patched = null;
+  $('patch').disabled = $('install').disabled = $('download').disabled = true;
+  $('unsupported').hidden = true;
+  $('apk-name').textContent = file ? file.name : 'No file chosen';
+  if (!file) return;
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const info = inspectApk(bytes);
+    if (info.patched) {
+      patched = { name: file.name, bytes };
+      log(`This is Steam Link VR ${info.version}, already patched and signed. You can install it as it is.`, 'ok');
+      $('install').disabled = !navigator.usb;
+      $('download').disabled = false;
+    } else {
+      log(`Steam Link VR ${info.version}. Ready to patch.`);
+      $('patch').disabled = false;
+    }
+  } catch (e) {
+    log(`Error: ${e.message}`, 'err');
+  }
+}
+
+// Valve has changed Steam Link in a way the patcher doesn't handle (yet):
+// say what that means and offer a filled-in bug report.
+function showUnsupported(version, problems, fatal) {
+  $('unsupported-title').textContent = fatal
+    ? `Steam Link VR ${version} has changed in a way this patcher doesn't handle yet, so it couldn't be patched.`
+    : `Steam Link VR ${version} isn't fully supported by this patcher yet.`;
+  $('unsupported-problems').replaceChildren(...problems.map((p) => {
+    const li = document.createElement('li');
+    li.textContent = p;
+    return li;
+  }));
+  $('unsupported-effect').textContent = fatal ? ''
+    : 'The patched app still works and streams, but its in-VR panels (warnings, loading, errors) may '
+      + "show no text, and their buttons may not work. You can still install it.";
+  $('unsupported-effect').hidden = fatal;
+  const text = [...logEl.children].map((line) => line.textContent).join('\n');
+  $('unsupported-report').href = reportUrl(version, text);
+  $('unsupported').hidden = false;
+}
+
+$('patch').addEventListener('click', async () => {
+  logEl.textContent = '';
+  $('unsupported').hidden = true;
+  $('patch').disabled = $('install').disabled = $('download').disabled = true;
+  try {
+    const apk = new Uint8Array(await chosenFile.arrayBuffer());
+    const dex = await fetchBytes('classes2.dex?v=98239a3dc7');
+    const { version, entries, problems } = patchApk(apk, dex, log);
+    for (const p of problems) log(`WARNING: ${p}`, 'err');
+    log('Signing...');
+    const bytes = await signApk(entries, await loadProjectKey());
+    patched = { name: `steamlinkvr-${version}-quest1.apk`, bytes };
+    log(`Done: ${patched.name}`, 'ok');
+    if (problems.length) showUnsupported(version, problems, false);
+    $('install').disabled = !navigator.usb;
+    $('download').disabled = false;
+  } catch (e) {
+    log(`Error: ${e.message}`, 'err');
+    if (e instanceof UnsupportedApk) showUnsupported(e.version || 'unknown version', [e.message], true);
+    console.error(e);
+  } finally {
+    $('patch').disabled = false;
+  }
+});
+
+$('download').addEventListener('click', () => {
+  const url = URL.createObjectURL(new Blob([patched.bytes], { type: 'application/vnd.android.package-archive' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: patched.name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+});
+
+$('install').addEventListener('click', async () => {
+  $('install').disabled = true;
+  let adb;
+  try {
+    const { connectHeadset, installApk } = await import('./adb.js?v=c46199b1fc');
+    adb = await connectHeadset(log);
+    await installApk(adb, patched.bytes, (m) => log(m, m.startsWith('Installed') ? 'ok' : ''),
+      async (msg) => window.confirm(msg));
+  } catch (e) {
+    log(`Error: ${e.message}`, 'err');
+    console.error(e);
+  } finally {
+    if (adb) await adb.close().catch(() => {});
+    $('install').disabled = false;
+  }
+});
+
+$('module-install').addEventListener('click', async () => {
+  const mlog = (msg, cls) => {
+    const line = document.createElement('div');
+    line.textContent = msg;
+    if (cls) line.className = cls;
+    $('module-log').append(line);
+  };
+  $('module-log').textContent = '';
+  $('module-install').disabled = true;
+  let adb;
+  try {
+    const zip = await fetchBytes('q1_steamlink_usb.zip?v=8277b119eb');
+    const { connectHeadset, installMagiskModule } = await import('./adb.js?v=c46199b1fc');
+    adb = await connectHeadset(mlog);
+    const ok = await installMagiskModule(adb, zip, (m) => mlog(m, m.startsWith('Installed') ? 'ok' : ''));
+    if (!ok) mlog('Not installed: the module needs root and Magisk. With Magisk set up, you can also '
+      + 'use "Download module" and install it in the Magisk app (Modules, Install from storage).', 'err');
+  } catch (e) {
+    mlog(`Error: ${e.message}`, 'err');
+    console.error(e);
+  } finally {
+    if (adb) await adb.close().catch(() => {});
+    $('module-install').disabled = !navigator.usb;
+  }
+});
+
+$('fix-window').addEventListener('click', async () => {
+  const flog = (msg, cls) => {
+    const line = document.createElement('div');
+    line.textContent = msg;
+    if (cls) line.className = cls;
+    $('fix-window-status').append(line);
+  };
+  $('fix-window-status').textContent = '';
+  $('fix-window').disabled = true;
+  let adb;
+  try {
+    const { connectHeadset, fixStuckWindow } = await import('./adb.js?v=c46199b1fc');
+    adb = await connectHeadset(flog);
+    await fixStuckWindow(adb, flog);
+    flog('Done. Wait a few seconds for the menu to come back, then open Steam Link again.', 'ok');
+  } catch (e) {
+    flog(`Error: ${e.message}`, 'err');
+    console.error(e);
+  } finally {
+    if (adb) await adb.close().catch(() => {});
+    $('fix-window').disabled = !navigator.usb;
+  }
+});
+
+$('save-log').addEventListener('click', async () => {
+  const slog = (msg, cls) => {
+    const line = document.createElement('div');
+    line.textContent = msg;
+    if (cls) line.className = cls;
+    $('save-log-status').append(line);
+  };
+  $('save-log-status').textContent = '';
+  $('save-log').disabled = true;
+  let adb;
+  try {
+    const { connectHeadset, headsetLog } = await import('./adb.js?v=c46199b1fc');
+    adb = await connectHeadset(slog);
+    const text = await headsetLog(adb, slog);
+    const name = `quest1-log-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.txt`;
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+    Object.assign(document.createElement('a'), { href: url, download: name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    slog(`Saved ${name} (${Math.round(text.length / 1024)} KB) to your downloads.`, 'ok');
+  } catch (e) {
+    slog(`Error: ${e.message}`, 'err');
+    console.error(e);
+  } finally {
+    if (adb) await adb.close().catch(() => {});
+    $('save-log').disabled = !navigator.usb;
+  }
+});
+
+if (!navigator.usb) {
+  $('browser-warning').hidden = false; $('module-install').disabled = true; $('save-log').disabled = true;
+  $('fix-window').disabled = true;
+}
+</script>
 </body>
 </html>
