@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>js-check</title></head>
+<body>
+<!-- Used by tests/test_patcher.py (in headless Chrome): patches each APK in
+     ?apk=... with the page's apkpatch.js and writes, per APK, the version, the
+     problems and a sha256 of every patched entry into the result element. -->
+<pre id="result">running</pre>
+<script type="module">
+import { patchApk, UnsupportedApk } from '../docs/apkpatch.js';
+
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+const results = [];
+for (const url of new URLSearchParams(location.search).getAll('apk')) {
+  try {
+    const apk = new Uint8Array(await (await fetch(url)).arrayBuffer());
+    const { version, entries, problems } = patchApk(apk, new Uint8Array([1, 2, 3]));
+    const digests = {};
+    for (const e of entries) digests[e.name] = hex(await crypto.subtle.digest('SHA-256', e.data));
+    results.push({ url, version, problems, digests });
+  } catch (e) {
+    results.push({ url, error: e.message, unsupported: e instanceof UnsupportedApk, version: e.version || null });
+  }
+}
+document.getElementById('result').textContent = JSON.stringify(results);
+</script>
+</body>
+</html>

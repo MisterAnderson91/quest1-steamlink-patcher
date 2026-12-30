@@ -12,7 +12,7 @@ What you get:
 - SteamVR sees the headset as an "Oculus Quest" and shows genuine Quest 1
   Touch controllers.
 
-Tested with Steam Link VR 2.0.20 and 2.0.24 on a Quest 1 on its final
+Tested with Steam Link VR 2.0.20, 2.0.24 and 2.0.25 on a Quest 1 on its final
 firmware (V50), streaming from SteamOS. Community members have it working
 too, including the script on Windows 11 and with a 90 Hz mod.
 
@@ -49,6 +49,10 @@ headset in and install. Everything happens in your browser.
 The page can also install the wired-streaming module, fix a stuck Steam Link
 window, and save the headset's log for a bug report.
 
+If the current version gives you trouble, the
+[previous version](https://misteranderson91.github.io/quest1-steamlink-patcher/previous-version/)
+is still there (Steam Link VR 2.0.24 and older only).
+
 The rest of this README covers the command-line script, which does the same
 on Linux/SteamOS and Windows.
 
@@ -84,7 +88,8 @@ script or the web page) and it just installs it.
   install (useful if Steam is somewhere unusual, or to patch on another
   computer). In SteamVR it's at
   `SteamVR/drivers/vrlink/resources/android-steamlinkvr-release.apk`.
-- `--connect HOST:PORT`: install over adb on Wi-Fi instead of USB.
+- `--connect HOST[:PORT]`: install over adb on Wi-Fi instead of USB (port
+  5555 if none is given).
 - `--key-pem FILE`: sign with your own key instead of the project's (a PEM
   file holding a PKCS #8 private key and its certificate).
 - `--help` lists everything.
@@ -105,9 +110,11 @@ script or the web page) and it just installs it.
    - **In-VR panels:** the warnings, loading and error panels inside VR are
      small web pages, and the Quest 1's built-in browser is too old for their
      scripts, so they showed up blank with buttons that didn't work. Their
-     scripts are rewritten to work on it, and a 5-byte fix in the app's native
-     library stops it crashing when a panel button is used. If a future Steam
-     Link changes that library, this fix is skipped and the output says so.
+     scripts are rewritten to work on it, and a small fix in the app's native
+     library stops it crashing when a panel button is used. The fix finds its
+     place by what the code does, not by its exact bytes, so it keeps working
+     when Valve rebuilds the app. If a future Steam Link changes that code, the
+     fix is skipped and you get a clear warning with a link to report it.
 3. Signs the app with the project's public key (see [Signing](#signing)), and
    installs it with adb, downloading adb first if you don't have it.
 
@@ -149,6 +156,7 @@ script and page offer it), and then pairing with your PC again.
 - adb, if the script downloaded it: delete the cache folder.
   - Linux: `~/.cache/quest1-patcher/`
   - Windows: `%LOCALAPPDATA%\quest1-patcher\`
+  - macOS: `~/Library/Caches/quest1-patcher/`
 - The app on the headset: `adb uninstall com.valvesoftware.steamlinkvr`, or
   uninstall it from the headset's app library.
 
@@ -161,10 +169,24 @@ script and page offer it), and then pairing with your PC again.
   system software (it also hits Meta's own panels). Restart the headset, use
   "Connect and fix the window" on the web page, or run
   `adb shell am force-stop com.oculus.vrshell`.
+- **"Not supported yet" warning, or panels in VR with no text and buttons
+  that don't work:** Valve has updated Steam Link in a way the patcher doesn't
+  handle yet. Please report it: the web page and the script give you a link
+  that fills in the report for you. Until it's fixed, the Steam Link from an
+  older SteamVR may work: in Steam, open SteamVR's Properties, pick the
+  `previous` beta under Betas, then patch the APK it installs.
 - **Stuck on "Connecting", or a black screen with loading dots:** SteamVR on
   the PC may be stuck from an earlier session. Quit SteamVR and connect
   again; if it won't quit, restart the PC (on Linux, `pkill -9 vrserver`
   also works).
+
+## Testing changes to the patcher
+`tests/test_patcher.py` patches every Steam Link APK you give it, checks the
+panel fix against the ones checked by hand (`tests/known_versions.json`),
+checks that broken copies are refused, and runs the web page's code in
+headless Chrome to check it makes byte-identical files:
+
+    python3 tests/test_patcher.py path/to/android-steamlinkvr-release.apk ...
 
 ## License
 MIT, see [LICENSE](LICENSE).

@@ -49,24 +49,18 @@
          white-space: pre-wrap; overflow-wrap: anywhere; }
   #module-log, #save-log-status, #fix-window-status { margin-top: 8px; } #module-log:empty, #save-log-status:empty, #fix-window-status:empty { display: none; }
   .ok { color: var(--ok); } .err { color: var(--err); }
+  .notice { border: 1px solid var(--err); border-left-width: 4px; border-radius: 8px; padding: 4px 14px;
+            margin-top: 12px; }
+  .notice ul { margin: 4px 0; } .notice li { overflow-wrap: anywhere; }
+  .card a.button:not(.secondary) { color: var(--accent-text); }
   .muted { color: var(--muted); font-size: 0.92rem; }
   details summary { cursor: pointer; color: var(--accent); }
   footer { color: var(--muted); font-size: 0.85rem; margin-top: 32px; }
   footer a, .card a { color: var(--accent); }
-  .card.alert { border-color: var(--err); }
 </style>
 </head>
 <body>
 <main>
-  <div class="card alert">
-    <p><strong class="err">Not working with the latest SteamVR.</strong> SteamVR's latest update
-      brings Steam Link VR 2.0.25, and with it the in-VR panels (the Preflight warning, loading and
-      error screens) show no text and their buttons don't work.</p>
-    <p>A fix is being tested: please try the
-      <a href="review-fixes/">test version of the patcher</a> instead, and let me know how it goes
-      on the <a href="https://github.com/MisterAnderson91/quest1-steamlink-patcher/issues/1">GitHub issue</a>.</p>
-  </div>
-
   <h1>Steam Link VR for the original Oculus Quest</h1>
   <p class="lead">Valve's Steam Link VR app doesn't run on the Quest 1. This page patches the copy that
     comes with <strong>your own SteamVR install</strong> and installs it on your headset. Everything
@@ -119,6 +113,19 @@
     <h2><span class="step">2</span>Patch</h2>
     <button id="patch" disabled>Patch the app</button>
     <div id="log"></div>
+    <div id="unsupported" class="notice" hidden>
+      <p><strong id="unsupported-title"></strong></p>
+      <ul id="unsupported-problems"></ul>
+      <p id="unsupported-effect"></p>
+      <p>This usually just means Valve has updated Steam Link and the patcher needs an update too.
+        Please let us know: the button opens a bug report with the version and the log filled in.</p>
+      <p><a id="unsupported-report" class="button" target="_blank" rel="noopener">Report this version</a>
+        <a class="button secondary" target="_blank" rel="noopener"
+          href="https://github.com/MisterAnderson91/quest1-steamlink-patcher/issues">See if it's already reported</a></p>
+      <p class="muted">Until it's fixed, the Steam Link from an older SteamVR may work: in Steam, open
+        SteamVR's Properties, choose the <code>previous</code> beta under Betas, then patch the APK it
+        installs.</p>
+    </div>
   </div>
 
   <div class="card">
@@ -194,7 +201,7 @@
         controllers.</li>
       <li><strong>In-VR panels:</strong> the warnings, loading and error panels inside VR are small web
         pages, and the Quest 1's built-in browser is too old for their scripts, so they showed up blank with
-        buttons that didn't work. Their scripts are rewritten to work on it, and a 5-byte fix in the app's
+        buttons that didn't work. Their scripts are rewritten to work on it, and a small fix in the app's
         native library stops it crashing when a panel button is used.</li>
     </ul>
     <p class="muted">Apart from those panel fixes, Valve's own code isn't modified. After a SteamVR update,
@@ -219,17 +226,24 @@
     <p>Not affiliated with Valve or Meta. Steam Link and SteamVR are Valve's; this page doesn't include or
       redistribute Valve's app. Source, a command-line version and issues:
       <a href="https://github.com/MisterAnderson91/quest1-steamlink-patcher">GitHub</a>. MIT licensed.</p>
+    <p><a href="previous-version/">Previous version of the patcher</a> (Steam Link VR 2.0.24 and older).</p>
   </footer>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/node-forge@1.4.0/dist/forge.min.js"></script>
 <script type="module">
-import { patchApk, inspectApk } from './apkpatch.js?v=47258bfd9b';
-import { signApk, loadProjectKey } from './apksign.js?v=bb2b4c2e08';
+import { patchApk, inspectApk, reportUrl, UnsupportedApk } from './apkpatch.js?v=8d0f8cc8e4';
+import { signApk, loadProjectKey } from './apksign.js?v=0d8c051aa9';
 
 const $ = (id) => document.getElementById(id);
 const logEl = $('log');
 let patched = null; // { name, bytes }
+
+async function fetchBytes(url) {
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error(`couldn't load ${url.split('?')[0]} (HTTP ${resp.status}); reload the page and try again`);
+  return new Uint8Array(await resp.arrayBuffer());
+}
 
 function log(msg, cls) {
   const line = document.createElement('div');
@@ -319,6 +333,7 @@ async function chooseFile(file) {
   logEl.textContent = '';
   patched = null;
   $('patch').disabled = $('install').disabled = $('download').disabled = true;
+  $('unsupported').hidden = true;
   $('apk-name').textContent = file ? file.name : 'No file chosen';
   if (!file) return;
   try {
@@ -338,21 +353,45 @@ async function chooseFile(file) {
   }
 }
 
+// Valve has changed Steam Link in a way the patcher doesn't handle (yet):
+// say what that means and offer a filled-in bug report.
+function showUnsupported(version, problems, fatal) {
+  $('unsupported-title').textContent = fatal
+    ? `Steam Link VR ${version} has changed in a way this patcher doesn't handle yet, so it couldn't be patched.`
+    : `Steam Link VR ${version} isn't fully supported by this patcher yet.`;
+  $('unsupported-problems').replaceChildren(...problems.map((p) => {
+    const li = document.createElement('li');
+    li.textContent = p;
+    return li;
+  }));
+  $('unsupported-effect').textContent = fatal ? ''
+    : 'The patched app still works and streams, but its in-VR panels (warnings, loading, errors) may '
+      + "show no text, and their buttons may not work. You can still install it.";
+  $('unsupported-effect').hidden = fatal;
+  const text = [...logEl.children].map((line) => line.textContent).join('\n');
+  $('unsupported-report').href = reportUrl(version, text);
+  $('unsupported').hidden = false;
+}
+
 $('patch').addEventListener('click', async () => {
   logEl.textContent = '';
+  $('unsupported').hidden = true;
   $('patch').disabled = $('install').disabled = $('download').disabled = true;
   try {
     const apk = new Uint8Array(await chosenFile.arrayBuffer());
-    const dex = new Uint8Array(await (await fetch('classes2.dex?v=98239a3dc7')).arrayBuffer());
-    const { version, entries } = patchApk(apk, dex, log);
+    const dex = await fetchBytes('classes2.dex?v=98239a3dc7');
+    const { version, entries, problems } = patchApk(apk, dex, log);
+    for (const p of problems) log(`WARNING: ${p}`, 'err');
     log('Signing...');
     const bytes = await signApk(entries, await loadProjectKey());
     patched = { name: `steamlinkvr-${version}-quest1.apk`, bytes };
     log(`Done: ${patched.name}`, 'ok');
+    if (problems.length) showUnsupported(version, problems, false);
     $('install').disabled = !navigator.usb;
     $('download').disabled = false;
   } catch (e) {
     log(`Error: ${e.message}`, 'err');
+    if (e instanceof UnsupportedApk) showUnsupported(e.version || 'unknown version', [e.message], true);
     console.error(e);
   } finally {
     $('patch').disabled = false;
@@ -370,7 +409,7 @@ $('install').addEventListener('click', async () => {
   $('install').disabled = true;
   let adb;
   try {
-    const { connectHeadset, installApk } = await import('./adb.js?v=3a77c6700e');
+    const { connectHeadset, installApk } = await import('./adb.js?v=c46199b1fc');
     adb = await connectHeadset(log);
     await installApk(adb, patched.bytes, (m) => log(m, m.startsWith('Installed') ? 'ok' : ''),
       async (msg) => window.confirm(msg));
@@ -394,8 +433,8 @@ $('module-install').addEventListener('click', async () => {
   $('module-install').disabled = true;
   let adb;
   try {
-    const zip = new Uint8Array(await (await fetch('q1_steamlink_usb.zip?v=8277b119eb')).arrayBuffer());
-    const { connectHeadset, installMagiskModule } = await import('./adb.js?v=3a77c6700e');
+    const zip = await fetchBytes('q1_steamlink_usb.zip?v=8277b119eb');
+    const { connectHeadset, installMagiskModule } = await import('./adb.js?v=c46199b1fc');
     adb = await connectHeadset(mlog);
     const ok = await installMagiskModule(adb, zip, (m) => mlog(m, m.startsWith('Installed') ? 'ok' : ''));
     if (!ok) mlog('Not installed: the module needs root and Magisk. With Magisk set up, you can also '
@@ -420,7 +459,7 @@ $('fix-window').addEventListener('click', async () => {
   $('fix-window').disabled = true;
   let adb;
   try {
-    const { connectHeadset, fixStuckWindow } = await import('./adb.js?v=3a77c6700e');
+    const { connectHeadset, fixStuckWindow } = await import('./adb.js?v=c46199b1fc');
     adb = await connectHeadset(flog);
     await fixStuckWindow(adb, flog);
     flog('Done. Wait a few seconds for the menu to come back, then open Steam Link again.', 'ok');
@@ -444,7 +483,7 @@ $('save-log').addEventListener('click', async () => {
   $('save-log').disabled = true;
   let adb;
   try {
-    const { connectHeadset, headsetLog } = await import('./adb.js?v=3a77c6700e');
+    const { connectHeadset, headsetLog } = await import('./adb.js?v=c46199b1fc');
     adb = await connectHeadset(slog);
     const text = await headsetLog(adb, slog);
     const name = `quest1-log-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.txt`;

@@ -1,0 +1,26 @@
+{
+  "about": "Steam Link VR builds whose in-VR panel patch was checked by hand: the sha256 of lib/arm64-v8a/libvrlink_scene.so, the file offset patched and the 8 bytes written (mov xB, x0; b <byte[] decoder>). tests/test_patcher.py checks the patcher still finds exactly these. headset_tested: the patched app was run on a real Quest 1.",
+  "versions": [
+    {
+      "version": "2.0.20",
+      "lib_sha256": "eebf7eabfb299ab7b9e5bba1612d4a32b27c51f451efc2bd206ba6fc6ac5205a",
+      "offset": "0x14aae0",
+      "patch": "fa0300aa3b000014",
+      "headset_tested": false
+    },
+    {
+      "version": "2.0.24",
+      "lib_sha256": "62529b46042c3616a9206188fb8e04c47a5374fdc50b914ba0c1a8fa101a1884",
+      "offset": "0x152e10",
+      "patch": "fa0300aa3b000014",
+      "headset_tested": true
+    },
+    {
+      "version": "2.0.25",
+      "lib_sha256": "8a3f2f094da067550e85893a829bbcc07c77c9ed4ee96d501c1b1a323495a676",
+      "offset": "0x157660",
+      "patch": "fa0300aa3b000014",
+      "headset_tested": true
+    }
+  ]
+}

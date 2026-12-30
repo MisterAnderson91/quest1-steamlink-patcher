@@ -5,7 +5,7 @@
 
 Takes the Steam Link APK from your own SteamVR install, patches it, signs it
 with the project's public key (so updates install in place), and installs it
-on the headset over adb. Valve's own code isn't modified:
+on the headset over adb:
 
   1. supported devices: the Quest 1 runtime aborts on device names it doesn't
      know ("Unknown device to support: quest3"), so the manifest's
@@ -17,6 +17,10 @@ on the headset over adb. Valve's own code isn't modified:
      display 0. The manifest's launcher activity is pointed at it.
   3. Quest 1 identity: SteamVR sees the headset as "Oculus Quest" and the
      controllers as Quest 1 Touch models, instead of "unknown" and Quest 2.
+  4. in-VR panels: the warning, loading and error panels are web pages whose
+     scripts the Quest 1's old WebView can't run. The scripts are rewritten,
+     and a small fix in libvrlink_scene.so stops a crash when a
+     panel sends a message. This is the only change to Valve's own code.
 
 Needs only Python 3.8+ (standard library). If adb isn't installed, it downloads
 Google's platform-tools into a cache folder, checking the published checksum.
@@ -37,6 +41,7 @@ import struct
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -148,6 +153,46 @@ QUEST1_KNOWN_DEVICES = ('quest', 'quest2', 'questpro')
 
 class PatchError(Exception):
     pass
+
+
+class UnsupportedApk(PatchError):
+    """Valve's APK has changed in a way this patcher doesn't know yet."""
+    version = None
+
+
+REPO = 'https://github.com/MisterAnderson91/quest1-steamlink-patcher'
+
+
+def report_url(version, tool='The Python script'):
+    """A new bug report, filled in for a Steam Link version that isn't supported yet."""
+    fields = {'template': 'bug_report.yml', 'title': f'Steam Link VR {version} isn\'t supported yet',
+              'tool': tool, 'stage': 'Patching or signing', 'steamlink': version}
+    return f'{REPO}/issues/new?' + urllib.parse.urlencode(fields, quote_via=urllib.parse.quote)
+
+
+def unsupported_notice(version, problems, fatal):
+    """What to tell the user when this Steam Link version isn't (fully) supported."""
+    lines = ['', '-' * 72]
+    if fatal:
+        lines += [f'Steam Link VR {version} has changed in a way this patcher doesn\'t',
+                  'handle yet, so it couldn\'t be patched:']
+    else:
+        lines += [f'Steam Link VR {version} isn\'t fully supported by this patcher yet:']
+    lines += [f'  - {p}' for p in problems]
+    if not fatal:
+        lines += ['The app still works and streams, but its in-VR panels (warnings,',
+                  'loading, errors) may show no text, and their buttons may not work.']
+    lines += ['',
+              'This usually just means Valve has updated Steam Link and the patcher',
+              'needs an update too. Please let us know, with the output above:',
+              f'  {report_url(version)}',
+              f'(Already reported? See {REPO}/issues)',
+              'Also check that you have the newest quest1_patcher.py from',
+              f'  {REPO}',
+              'Until then, an older Steam Link from SteamVR\'s "previous" beta (Steam >',
+              'SteamVR > Properties > Betas) may work.',
+              '-' * 72]
+    return '\n'.join(lines)
 
 
 def log(msg):
@@ -325,10 +370,10 @@ def read_string_pool(axml):
     pos = file_hdr
     ctype, chdr, csize = struct.unpack_from('<HHI', axml, pos)
     if ctype != RES_STRING_POOL_TYPE:
-        raise PatchError('manifest: first chunk is not a string pool')
+        raise UnsupportedApk('manifest: first chunk is not a string pool')
     count, style_count, flags, strings_start, _ = struct.unpack_from('<IIIII', axml, pos + 8)
     if style_count:
-        raise PatchError('manifest: string pool has styles; not handled')
+        raise UnsupportedApk('manifest: string pool has styles; not handled')
     pool = axml[pos:pos + csize]
     utf8 = bool(flags & UTF8_FLAG)
     strings = []
@@ -374,7 +419,7 @@ def patch_manifest(axml):
     lists = [i for i, s in enumerate(strings)
              if '|' in s and all(re.fullmatch(r'quest\w*', t) for t in s.split('|'))]
     if len(lists) != 1:
-        raise PatchError(f'manifest: expected one supportedDevices list, found {len(lists)}')
+        raise UnsupportedApk(f'manifest: expected one supportedDevices list, found {len(lists)}')
     old = strings[lists[0]]
     kept = [d for d in old.split('|') if d in QUEST1_KNOWN_DEVICES]
     new = '|'.join(['quest'] + [d for d in kept if d != 'quest'])
@@ -383,7 +428,7 @@ def patch_manifest(axml):
 
     acts = [i for i, s in enumerate(strings) if s == ACTIVITY]
     if len(acts) != 1:
-        raise PatchError(f'manifest: expected the {ACTIVITY} activity once, found {len(acts)}')
+        raise UnsupportedApk(f'manifest: expected the {ACTIVITY} activity once, found {len(acts)}')
     strings[acts[0]] = ACTIVITY_Q1
     log('  launcher activity: SteamLinkQ1 (starts the VR part on display 0)')
 
@@ -438,7 +483,7 @@ def patch_hmd_config(data):
     text = data.decode('utf-8')
     if '"vr_monterey"' not in text:
         if text.count(HMD_ANCHOR) != 1:
-            raise PatchError('hmd_config.json: expected exactly one "unknown" entry')
+            raise UnsupportedApk('hmd_config.json: expected exactly one "unknown" entry')
         text = text.replace(HMD_ANCHOR, HMD_ENTRY + HMD_ANCHOR)
     json.loads(text)
     return text.encode('utf-8')
@@ -451,7 +496,7 @@ def patch_controller_config(data):
     text = data.decode('utf-8')
     for old, new in CONTROLLER_REPLACEMENTS:
         if text.count(old) != 1:
-            raise PatchError(f'controller_config.json: expected one {old}')
+            raise UnsupportedApk(f'controller_config.json: expected one {old}')
         text = text.replace(old, new)
     json.loads(text)
     return text.encode('utf-8')
@@ -461,20 +506,114 @@ def patch_controller_config(data):
 # in the system WebView. The Quest 1's is Chrome 74, which can't parse optional
 # chaining (Chrome 80+), so every script, including the shared ipc.js that
 # fills in the text and handles laser clicks, fails to load: blank panels with
-# dead buttons. Rewrite each `x?.y` as `(x == null ? {} : x).y`.
+# dead buttons. Rewrite each chain `x?.y.z()` as
+# `(x == null ? void 0 : x.y.z())`, which short-circuits the same way.
 WEBUI_JS = re.compile(r'^assets/webui/.+\.js$')
-OPTIONAL_CHAIN = re.compile(r'(?<=[\w$)\]])\?\.(?!\d)')
+OPTIONAL_CHAIN = re.compile(r'\?\.(?![0-9])')
+# Other things Chrome 74 can't run, which aren't rewritten, only reported (in
+# code, not strings or comments). The page's apkpatch.js has the same list.
+TOO_NEW_JS = (
+    ('??', r'\?\?'),                       # also ??=
+    ('||=', r'\|\|='),
+    ('&&=', r'&&='),
+    ('?.', r'\?\.(?![0-9])'),              # optional chaining the rewrite left alone
+    ('1_000', r'(?<![\w$.])[0-9][0-9_]*_[0-9]'),   # numeric separators
+    ('#method()', r'#[A-Za-z_$][\w$]*\s*\('),       # private methods (fields are fine)
+    ('static {', r'\bstatic\s*\{'),
+    ('.at()', r'\.at\('),
+    ('.replaceAll()', r'\.replaceAll\('),
+    ('.findLast()', r'\.findLast(?:Index)?\('),
+    ('Object.hasOwn()', r'\bObject\.hasOwn\('),
+    ('structuredClone()', r'\bstructuredClone\('),
+    ('Promise.any()', r'\bPromise\.any\('),
+)
+_IDENT = frozenset('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_$')
+_BEFORE_REGEX = frozenset('(,=:[!&|?{};+-*%<>~^')
 
 
-def _receiver_start(text, end):
+def _code_mask(text):
+    """1 for each character of text that is code; 0 inside strings, template
+    text, regex literals and comments."""
+    n = len(text)
+    mask = bytearray(n)
+    depth = []   # per template being interpolated: open braces inside its ${ }
+    prev = ''    # the last code character that isn't whitespace
+
+    def template(i):
+        """Skip template text; returns the index after its closing ` or
+        after a ${ (then noted in depth)."""
+        while i < n:
+            if text[i] == '\\':
+                i += 2
+            elif text[i] == '`':
+                return i + 1
+            elif text.startswith('${', i):
+                depth.append(0)
+                return i + 2
+            else:
+                i += 1
+        return n
+
+    i = 0
+    while i < n:
+        c = text[i]
+        if text.startswith('//', i):
+            j = text.find('\n', i)
+            i = n if j < 0 else j
+        elif text.startswith('/*', i):
+            j = text.find('*/', i + 2)
+            i = n if j < 0 else j + 2
+        elif c == '"' or c == "'":
+            i += 1
+            while i < n and text[i] != c and text[i] != '\n':
+                i += 2 if text[i] == '\\' else 1
+            i += 1
+            prev = c
+        elif c == '`':
+            i = template(i + 1)
+            prev = c
+        elif c == '/' and (prev == '' or prev in _BEFORE_REGEX):   # a regex, not a division
+            i += 1
+            in_class = False
+            while i < n and text[i] != '\n' and (in_class or text[i] != '/'):
+                if text[i] == '\\':
+                    i += 1
+                elif text[i] == '[':
+                    in_class = True
+                elif text[i] == ']':
+                    in_class = False
+                i += 1
+            i += 1
+            prev = ')'
+        elif c == '}' and depth and depth[-1] == 0:   # the end of a ${ }
+            depth.pop()
+            i = template(i + 1)
+            prev = '`'
+        else:
+            if depth and c == '{':
+                depth[-1] += 1
+            elif depth and c == '}':
+                depth[-1] -= 1
+            mask[i] = 1
+            if not c.isspace():
+                prev = c
+            i += 1
+    return mask
+
+
+def _receiver_start(text, mask, end):
     """Start of the member expression (a.b[c](d)...) that ends just before end."""
     i = end
     while i > 0:
         c = text[i - 1]
+        if not mask[i - 1]:
+            break
         if c in ')]':
             depth = 0
             while i > 0:
                 i -= 1
+                if not mask[i]:
+                    continue
                 if text[i] in ')]':
                     depth += 1
                 elif text[i] in '([':
@@ -483,10 +622,60 @@ def _receiver_start(text, end):
                         break
             if depth:
                 raise PatchError('webui: unbalanced brackets before ?.')
-        elif c.isalnum() or c in '_$.':
+        elif c in _IDENT or c == '.':
             i -= 1
+        elif c.isspace():   # a chain can go on after a line break, before or after the dot
+            j = i - 1
+            while j > 0 and text[j - 1].isspace():
+                j -= 1
+            if j == 0 or not (text[i:i + 1] == '.' or text[j - 1] == '.'):
+                break
+            i = j
         else:
             break
+    if text[i:i + 1] == '.':
+        raise PatchError('webui: unsupported expression before ?.')
+    return i
+
+
+def _is_chain_link(text, i):
+    """Is there a `.name` or `?.` (not `...`, not a ternary like `a?.5:b`) at i?"""
+    if text.startswith('?.', i):
+        return not text[i + 2:i + 3].isdigit()
+    return text[i:i + 1] == '.' and text[i + 1:i + 2] != '.'
+
+
+def _chain_end(text, mask, i):
+    """End of the rest of the chain (.b[c](d)?.e ...) that starts at i."""
+    n = len(text)
+    while i < n:
+        c = text[i]
+        if not mask[i]:
+            break
+        if c in '([':
+            depth = 0
+            while i < n:
+                if mask[i] and text[i] in '([':
+                    depth += 1
+                elif mask[i] and text[i] in ')]':
+                    depth -= 1
+                    if depth == 0:
+                        break
+                i += 1
+            if depth:
+                raise PatchError('webui: unbalanced brackets after ?.')
+            i += 1
+        elif c in _IDENT:
+            i += 1
+        elif _is_chain_link(text, i):
+            i += 2 if c == '?' else 1
+        else:
+            j = i
+            while j < n and text[j].isspace():
+                j += 1
+            if j == i or not _is_chain_link(text, j):   # a chain can go on after a line break
+                break
+            i = j
     return i
 
 
@@ -498,44 +687,181 @@ def _receiver_start(text, end):
 # lookup aborts the app (JNI "fid == null") as soon as the page sends anything,
 # e.g. a haptic when the laser touches a button. Patch the Pair branch to hand
 # Pair.first straight to the byte[] decoder.
+#
+# The two code paths are found by what they do, not by their exact bytes, so a
+# rebuild by Valve (new stack slots, registers or addresses; 2.0.25 moved the
+# stack slots) doesn't break it. In the code, every JNIEnv call is
+#   ldr xT, [x0]; ldr xT, [xT, #<function table offset>]; blr xT
+# and the offsets are fixed by the JNI spec. Field names and signatures are
+# found by following the adrp/add that load x2 and x3.
+#   byte[] path: GetFieldID(cls, "a", "[B"); GetObjectField(obj, fid) -> mov xB, x0;
+#                GetArrayLength(that result)...   <- the decoder starts here
+#   Pair path:   GetObjectField(obj, Pair.first) -> mov xP, x0;   <- patched
+#                GetObjectClass(that result); GetFieldID(cls, "b", "Ljava/lang/String;")
+# The patch replaces `mov xP, x0` and the next instruction with
+# `mov xB, x0; b <decoder>`. Each path must appear exactly once, both must read
+# the same object (msg.obj), and the overwritten instruction must not be a
+# branch target; otherwise nothing is patched.
 WEBVIEW_LIB = 'lib/arm64-v8a/libvrlink_scene.so'
-WEBVIEW_PAIR_BRANCH = bytes.fromhex(
-    '605e40f9'   # ldr x0, [x19, #0xb8]     env
-    'e10319aa'   # mov x1, x25              msg.obj (the Pair)
-    '620a40f9'   # ldr x2, [x19, #0x10]     Pair.first field id
-    '080040f9087d41f900013fd6'  # env->GetObjectField
-    'f90300aa'   # mov x25, x0              -> mov x26, x0
-    '605e40f9')  # ldr x0, [x19, #0xb8]     -> b <byte[] decoder>
-WEBVIEW_BYTES_DECODER = bytes.fromhex(
-    '605e40f9'   # ldr x0, [x19, #0xb8]
-    'e1031aaa'   # mov x1, x26              the byte[]
-    '080040f908ad42f900013fd6')  # env->GetArrayLength
+JNI_GET_OBJECT_CLASS = 31 * 8
+JNI_GET_FIELD_ID = 94 * 8
+JNI_GET_OBJECT_FIELD = 95 * 8
+JNI_GET_ARRAY_LENGTH = 171 * 8
+
+
+def _elf_code(data):
+    """([(file offset, vaddr, size)] of the executable segments, vaddr -> file
+    offset function), or (None, None) if data isn't a 64-bit ARM ELF file."""
+    if (len(data) < 64 or data[:4] != b'\x7fELF' or data[4] != 2 or data[5] != 1
+            or struct.unpack_from('<H', data, 18)[0] != 183):
+        return None, None
+    phoff, = struct.unpack_from('<Q', data, 32)
+    phentsize, phnum = struct.unpack_from('<HH', data, 54)
+    loads = []
+    for i in range(phnum):
+        p_type, p_flags, off, vaddr, _, filesz = struct.unpack_from('<IIQQQQ', data, phoff + i * phentsize)
+        if p_type == 1 and off + filesz <= len(data):   # PT_LOAD
+            loads.append((off, vaddr, filesz, p_flags))
+
+    def to_offset(va):
+        for off, vaddr, size, _ in loads:
+            if vaddr <= va < vaddr + size:
+                return off + va - vaddr
+        return None
+    return [(off, vaddr, size) for off, vaddr, size, flags in loads if flags & 1], to_offset
+
+
+def _sign_extend(v, bits):
+    return (v ^ (1 << (bits - 1))) - (1 << (bits - 1))
+
+
+def _branch_targets(words):
+    """Word indexes that a direct branch jumps to."""
+    targets = set()
+    for i, w in enumerate(words):
+        if (w & 0x7c000000) == 0x14000000:                                  # b, bl
+            targets.add(i + _sign_extend(w & 0x3ffffff, 26))
+        elif (w & 0x7e000000) == 0x34000000 or (w & 0xff000010) == 0x54000000:  # cbz, cbnz, b.cond
+            targets.add(i + _sign_extend((w >> 5) & 0x7ffff, 19))
+        elif (w & 0x7e000000) == 0x36000000:                                # tbz, tbnz
+            targets.add(i + _sign_extend((w >> 5) & 0x3fff, 14))
+    return targets
+
+
+def _jni_calls(words, vaddr, targets, read_string):
+    """Every JNIEnv call: dicts with the word index of its blr, the function
+    table offset, what x1..x3 hold and the register its result is moved to
+    (None if the next instruction isn't `mov xN, x0`). A register value is
+    ('reg', n): what register n held when the block began; ('ret', i): the
+    result of the call at i; ('str', s): the address of string s; or None."""
+    calls = []
+    regs = {}
+    for i, w in enumerate(words):
+        if i in targets:   # a join: values from before it may not hold
+            regs = {}
+        rd = w & 31
+        if (w & 0x9f000000) == 0x90000000:                                  # adrp
+            imm = _sign_extend(((w >> 29) & 3) | ((w >> 5) & 0x7ffff) << 2, 21)
+            regs[rd] = ('addr', ((vaddr + 4 * i) & ~0xfff) + (imm << 12))
+        elif (w & 0xffc00000) == 0x91000000:                                # add xd, xn, #imm
+            src = regs.get((w >> 5) & 31)
+            regs[rd] = ('addr', src[1] + ((w >> 10) & 0xfff)) if src and src[0] == 'addr' else None
+        elif (w & 0xffe0ffe0) == 0xaa0003e0:                                # mov xd, xm
+            m = (w >> 16) & 31
+            regs[rd] = regs[m] if m in regs else ('reg', m)
+        elif (w & 0xfffffc1f) == 0xd63f0000:                                # blr xT
+            t = (w >> 5) & 31
+            if (i >= 2 and words[i - 2] == 0xf9400000 | t
+                    and (words[i - 1] & 0xffc003ff) == 0xf9400000 | t << 5 | t):
+                args = {}
+                for r in (1, 2, 3):
+                    v = regs.get(r)
+                    args[r] = ('str', read_string(v[1])) if v and v[0] == 'addr' else v
+                nxt = words[i + 1] if i + 1 < len(words) else 0
+                calls.append({'i': i, 'fn': ((words[i - 1] >> 10) & 0xfff) * 8, 'args': args,
+                              'ret': nxt & 31 if (nxt & 0xffffffe0) == 0xaa0003e0 else None})
+            regs = {0: ('ret', i)}
+        elif (w & 0xfc000000) == 0x94000000:                                # bl
+            regs = {0: ('ret', i)}
+        elif (w & 0xfc000000) == 0x14000000 or (w & 0xfffffc1f) in (0xd61f0000, 0xd65f0000):
+            regs = {}                                                       # b, br, ret
+        else:
+            regs.pop(rd, None)   # anything else may write its Rd/Rt
+    return calls
+
+
+def find_webview_patch(data):
+    """(file offset, the 8 bytes to write there), or (None, why not)."""
+    segments, to_offset = _elf_code(data)
+    if not segments:
+        return None, 'not a 64-bit ARM library'
+
+    def read_string(va):
+        off = to_offset(va)
+        end = data.find(b'\0', off, off + 256) if off is not None else -1
+        return data[off:end].decode('latin-1') if end >= 0 else None
+
+    decoders, pairs = [], []
+    for off, vaddr, size in segments:
+        words = struct.unpack_from(f'<{size // 4}I', data, off)
+        targets = _branch_targets(words)
+        calls = _jni_calls(words, vaddr, targets, read_string)
+        for k, c in enumerate(calls):
+            if c['fn'] != JNI_GET_FIELD_ID:
+                continue
+            field = (c['args'][2], c['args'][3])
+            if field == (('str', 'a'), ('str', '[B')) and k + 2 < len(calls):
+                get, length = calls[k + 1], calls[k + 2]
+                if (get['fn'] == JNI_GET_OBJECT_FIELD and get['ret'] is not None
+                        and get['args'][1] and get['args'][1][0] == 'reg'
+                        and length['fn'] == JNI_GET_ARRAY_LENGTH and length['args'][1] == ('ret', get['i'])):
+                    decoders.append((off, get['i'] + 2, get['ret'], get['args'][1]))
+            elif field == (('str', 'b'), ('str', 'Ljava/lang/String;')) and k >= 2:
+                get, cls = calls[k - 2], calls[k - 1]
+                if (get['fn'] == JNI_GET_OBJECT_FIELD and get['ret'] is not None
+                        and get['args'][1] and get['args'][1][0] == 'reg'
+                        and cls['fn'] == JNI_GET_OBJECT_CLASS and cls['args'][1] == ('ret', get['i'])
+                        and get['i'] + 2 not in targets):
+                    pairs.append((off, get['i'] + 1, get['args'][1]))
+    if len(decoders) != 1 or len(pairs) != 1:
+        return None, (f'expected one byte[] and one Pair code path, found {len(decoders)} and {len(pairs)}')
+    (dec_off, target, reg_b, obj1), (pair_off, at, obj2) = decoders[0], pairs[0]
+    if dec_off != pair_off or obj1 != obj2:
+        return None, 'the byte[] and Pair code paths don\'t match'
+    return pair_off + 4 * at, struct.pack('<II', 0xaa0003e0 | reg_b,                   # mov xB, x0
+                                          0x14000000 | (target - (at + 1)) & 0x3ffffff)  # b decoder
 
 
 def patch_webview_lib(data):
-    """Returns the patched library, or None if Valve's code has changed."""
-    pair, dec = data.find(WEBVIEW_PAIR_BRANCH), data.find(WEBVIEW_BYTES_DECODER)
-    if (pair < 0 or dec < 0 or data.count(WEBVIEW_PAIR_BRANCH) != 1
-            or data.count(WEBVIEW_BYTES_DECODER) != 1 or not 0 < dec - (pair + 28) < 1 << 27):
-        return None
-    branch = 0x14000000 | (dec - (pair + 28)) // 4
-    patch = bytes.fromhex('fa0300aa') + struct.pack('<I', branch)  # mov x26, x0; b decoder
-    return data[:pair + 24] + patch + data[pair + 32:]
+    """(the patched library, None), or (None, why it couldn't be patched)."""
+    at, patch = find_webview_patch(data)
+    if at is None:
+        return None, patch
+    return data[:at] + patch + data[at + 8:], None
 
 
 def patch_webui_js(data):
+    """Returns (the rewritten script, the syntax in it that is still too new)."""
     text = data.decode('utf-8')
     while True:
-        m = OPTIONAL_CHAIN.search(text)
-        if not m:
+        mask = _code_mask(text)
+        for m in OPTIONAL_CHAIN.finditer(text):
+            recv_end = m.start()
+            while recv_end > 0 and text[recv_end - 1].isspace():
+                recv_end -= 1
+            if (mask[m.start()] and recv_end > 0 and mask[recv_end - 1]
+                    and (text[recv_end - 1] in _IDENT or text[recv_end - 1] in ')]')):
+                break
+        else:
             break
-        if text[m.end():m.end() + 1] == '(':
-            raise PatchError('webui: optional call x?.() is not supported')
-        start = _receiver_start(text, m.start())
-        recv = text[start:m.start()]
-        dot = '' if text[m.end():m.end() + 1] == '[' else '.'
-        text = f'{text[:start]}({recv} == null ? {{}} : {recv}){dot}{text[m.end():]}'
-    return text.encode('utf-8')
+        start = _receiver_start(text, mask, recv_end)
+        end = _chain_end(text, mask, m.end())
+        recv = text[start:recv_end]
+        dot = '' if text[m.end():m.end() + 1] in ('(', '[') else '.'
+        text = f'{text[:start]}({recv} == null ? void 0 : {recv}{dot}{text[m.end():end]}){text[end:]}'
+    too_new = [label for label, pattern in TOO_NEW_JS
+               if any(mask[m.start()] for m in re.finditer(pattern, text, re.ASCII))]
+    return text.encode('utf-8'), too_new
 
 
 # --- Signing (APK v1 / JAR signature, pure Python) ---------------------------------
@@ -710,7 +1036,25 @@ def inspect_apk(apk):
 def build_patched_apk(src_apk, out_dir, key):
     version, _ = inspect_apk(src_apk)
     log(f'Steam Link VR {version}. Patching:')
+    try:
+        entries, problems = _patch_entries(src_apk)
+    except UnsupportedApk as e:
+        e.version = version
+        raise
+    log('Signing...')
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / f'steamlinkvr-{version}-quest1.apk'
+    sign_and_write(entries, key, out)
+    log(f'Wrote {out}')
+    if problems:
+        log(unsupported_notice(version, problems, fatal=False))
+    return out
+
+
+def _patch_entries(src_apk):
+    """(the patched APK's entries, problems that leave the in-VR panels blank)."""
     entries = []
+    problems = []
     with zipfile.ZipFile(src_apk) as z:
         names = z.namelist()
         if 'classes.dex' not in names:
@@ -722,9 +1066,14 @@ def build_patched_apk(src_apk, out_dir, key):
             'assets/config/hmd_config.json': patch_hmd_config,
             'assets/config/controller_config.json': patch_controller_config,
         }
-        for missing in set(patches) - set(names):
-            raise PatchError(f'{missing} not found in the APK')
-        webview_lib = patch_webview_lib(z.read(WEBVIEW_LIB)) if WEBVIEW_LIB in names else None
+        for missing in sorted(set(patches) - set(names)):
+            raise UnsupportedApk(f'{missing} not found in the APK')
+        if WEBVIEW_LIB in names:
+            webview_lib, why = patch_webview_lib(z.read(WEBVIEW_LIB))
+        else:
+            webview_lib, why = None, f'{WEBVIEW_LIB} not found in the APK'
+        if not webview_lib:
+            problems.append(f'the in-VR panel fix couldn\'t be applied: {why}')
         for info in z.infolist():
             name = info.filename
             if SIGNATURE_FILE.match(name) or name.endswith('/'):
@@ -735,21 +1084,21 @@ def build_patched_apk(src_apk, out_dir, key):
             elif webview_lib and name == WEBVIEW_LIB:
                 data = webview_lib
             elif webview_lib and WEBUI_JS.match(name):
-                data = patch_webui_js(data)
+                try:
+                    data, found = patch_webui_js(data)
+                    problems += [f'{name} uses "{tok}", which the Quest 1 WebView can\'t run' for tok in found]
+                except PatchError as e:
+                    problems.append(f'{name} couldn\'t be rewritten ({e})')
             entries.append((name, data, info.compress_type == zipfile.ZIP_STORED))
     entries.append(('classes2.dex', CLASSES2_DEX, False))
     log('  headset and controllers: identify as Oculus Quest (Quest 1)')
-    if webview_lib:
+    if webview_lib and len(problems) == 0:
         log('  in-VR panels: made to work with the Quest 1 WebView')
+    elif webview_lib:
+        log('  in-VR panels: patched, with WARNINGS (see below)')
     else:
-        log('  in-VR panels: NOT patched (unknown libvrlink_scene.so); they stay blank')
-
-    log('Signing...')
-    out_dir.mkdir(parents=True, exist_ok=True)
-    out = out_dir / f'steamlinkvr-{version}-quest1.apk'
-    sign_and_write(entries, key, out)
-    log(f'Wrote {out}')
-    return out
+        log('  in-VR panels: NOT patched (see below)')
+    return entries, problems
 
 
 def adb_devices(adb):
@@ -781,6 +1130,13 @@ def pick_device(adb, serial):
     return ready[0]
 
 
+def ask(question):
+    try:
+        return input(question).strip().lower()
+    except EOFError:   # no terminal to ask on
+        return ''
+
+
 def install(adb, serial, apk, assume_yes, force_device):
     a = [adb, '-s', serial]
     device = run(a + ['shell', 'getprop', 'ro.product.device']).strip()
@@ -797,7 +1153,7 @@ def install(adb, serial, apk, assume_yes, force_device):
     if 'INSTALL_FAILED_UPDATE_INCOMPATIBLE' in output:
         log('The Steam Link already on the headset was signed with a different key, so it\n'
             'has to be uninstalled first. You will need to pair with your PC again.')
-        if not assume_yes and input('Uninstall it and continue? [y/N] ').strip().lower() != 'y':
+        if not assume_yes and ask('Uninstall it and continue? [y/N] ') != 'y':
             raise PatchError('not installed; the patched APK is still saved above')
         run(a + ['uninstall', PACKAGE])
         run(a + ['install', apk])
@@ -812,7 +1168,7 @@ def main():
     p.add_argument('--output-dir', type=Path, default=Path.cwd(), help='where to save the patched APK')
     p.add_argument('--no-install', action='store_true', help="only build the APK, don't install it")
     p.add_argument('--serial', help='adb serial of the headset, if several devices are connected')
-    p.add_argument('--connect', metavar='HOST:PORT',
+    p.add_argument('--connect', metavar='HOST[:PORT]',
                    help='headset on adb over Wi-Fi (after `adb tcpip 5555`); implies --serial')
     p.add_argument('--yes', action='store_true', help="don't ask before uninstalling an old build")
     p.add_argument('--force-device', action='store_true', help='install even if the device is not a Quest 1')
@@ -822,6 +1178,8 @@ def main():
     args = p.parse_args()
 
     try:
+        if args.key_pem and not args.key_pem.is_file():
+            raise PatchError(f'--key-pem: no such file: {args.key_pem}')
         key = (SigningKey.from_pem_text(args.key_pem.read_text()) if args.key_pem
                else SigningKey(SIGNING_KEY_PEM, SIGNING_CERT_PEM))
         apk = args.apk or find_steamvr_apk()
@@ -829,6 +1187,8 @@ def main():
             raise PatchError("couldn't find SteamVR's Steam Link APK. Install SteamVR, or pass "
                              f'--apk (it is SteamVR/drivers/vrlink/resources/{APK_NAME}).')
         apk = Path(apk)
+        if not apk.is_file():
+            raise PatchError(f'--apk: no such file: {apk}')
         log(f'Using {apk}')
         version, already = inspect_apk(apk)
         if already:
@@ -840,14 +1200,23 @@ def main():
             return 0
         adb = find_adb()
         if args.connect:
-            log(run([adb, 'connect', args.connect]).strip())
-        install(adb, pick_device(adb, args.connect or args.serial), out, args.yes, args.force_device)
+            # adb lists the device as host:port, so add its default port if none was given
+            target = args.connect if ':' in args.connect else args.connect + ':5555'
+            log(run([adb, 'connect', target]).strip())
+            args.serial = target
+        install(adb, pick_device(adb, args.serial), out, args.yes, args.force_device)
         return 0
+    except UnsupportedApk as e:
+        print(unsupported_notice(e.version or 'unknown version', [str(e)], fatal=True), file=sys.stderr)
+        return 1
     except PatchError as e:
         print(f'Error: {e}', file=sys.stderr)
         return 1
     except urllib.error.URLError as e:
         print(f'Error: download failed: {e}', file=sys.stderr)
+        return 1
+    except OSError as e:
+        print(f'Error: {e}', file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         return 130
