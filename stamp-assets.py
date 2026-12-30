@@ -22,7 +22,7 @@ REF = re.compile(r"""(['"])((?:\.\.?/)?)(%s)(?:\?v=[0-9a-f]*)?\1""" % '|'.join(m
 NOTICE = '''  <div class="card warning" id="workaround-notice">
     <p><strong>Only use this version if the one on the <a href="../">main page</a> isn't working</strong>
       and Steam Link shows error 450, "Host not responding". It gets around a temporary Steam Link bug by
-      using your PC's IPv4 address on Wi-Fi instead of its IPv6 one. Choose the original app from SteamVR
+      using your PC's IPv4 address instead of its IPv6 one. Choose the original app from SteamVR
       in step 1, not one you've already patched. Once Valve fixes the bug, go back to the main version; it
       installs over this one.</p>
     <p class="muted"><strong>Notice dated 31 December 2026.</strong> The earliest report we found is from
@@ -51,10 +51,10 @@ WORKAROUND = (
           should make that unnecessary.</p>
 ''', 1),
     ('''        <h3>Quest 1 identity</h3>
-''', '''        <h3>IPv4 on Wi-Fi (this version only)</h3>
-        <p>When Steam gives the headset both an IPv4 and an IPv6 address for your PC on Wi-Fi, the IPv6 one
-          is dropped, unless the PC says SteamVR's IPv4 port is closed. Addresses on a USB cable are left
-          alone.</p>
+''', '''        <h3>IPv4 instead of IPv6 (this version only)</h3>
+        <p>When Steam gives the headset both an IPv4 and an IPv6 address for your PC on the same connection
+          (Wi-Fi or a USB cable), the IPv6 one is dropped, unless the PC says SteamVR's IPv4 port is closed.
+          A connection that only has IPv6 is left alone.</p>
       </div>
       <div>
         <h3>Quest 1 identity</h3>

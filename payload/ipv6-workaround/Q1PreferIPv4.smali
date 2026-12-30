@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 MisterAnderson91
 #
-# Workaround for Steam Link 2.0.25 never reaching the PC over Wi-Fi when
-# Steam hands it an IPv6 address next to the IPv4 one (error 450).
+# Workaround for Steam Link 2.0.25 never reaching the PC when Steam hands
+# it an IPv6 address next to IPv4 ones: it only tries the IPv6 one, and
+# SteamVR isn't listening there (error 450).
 #
 # sArgs is "~"-separated: the PC's addresses (";"-separated), a port, ...
 # fix() removes an IPv6 address only if
-#  - it belongs to the headset's Wi-Fi (its %zone is wlan0; an address with
-#    no zone that isn't link-local can only be reached over Wi-Fi too), and
-#  - the list has an IPv4 address on the Wi-Fi's own network, and
+#  - the list also has an IPv4 address on the same connection (Wi-Fi or
+#    the USB cable), and
 #  - the PC doesn't report that IPv4 port as closed.
-# Addresses on the USB cable are never touched. On any doubt or error the
+# So a connection that only has IPv6 keeps it. On any doubt or error the
 # arguments are returned unchanged.
 .class public Lcom/valvesoftware/steamlink/Q1PreferIPv4;
 .super Ljava/lang/Object;
@@ -27,8 +27,8 @@
     return-void
 .end method
 
-# Is this IPv4 address on the same network as the Wi-Fi interface?
-.method static onWifi(Ljava/net/NetworkInterface;Ljava/lang/String;)Z
+# Is this IPv4 address on this interface's own network?
+.method static onNetwork(Ljava/net/NetworkInterface;Ljava/lang/String;)Z
     .locals 7
 
     const-string v0, "[0-9.]+"
@@ -118,21 +118,23 @@
     return v0
 .end method
 
-# Is this an IPv6 address that goes over the Wi-Fi interface?
-.method static isWifiV6(Ljava/net/NetworkInterface;Ljava/lang/String;)Z
-    .locals 3
+# The headset's interface an IPv6 address belongs to, from its %zone (a name
+# or a number). With no zone, only Wi-Fi can reach it, unless it's
+# link-local (could be any interface: null). Null for anything not IPv6.
+.method static interfaceOf(Ljava/lang/String;)Ljava/net/NetworkInterface;
+    .locals 2
 
     const-string v0, ":"
 
-    invoke-virtual {p1, v0}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
+    invoke-virtual {p0, v0}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
 
     move-result v0
 
-    if-eqz v0, :no
+    if-eqz v0, :unknown
 
     const-string v0, "%"
 
-    invoke-virtual {p1, v0}, Ljava/lang/String;->lastIndexOf(Ljava/lang/String;)I
+    invoke-virtual {p0, v0}, Ljava/lang/String;->lastIndexOf(Ljava/lang/String;)I
 
     move-result v0
 
@@ -140,37 +142,30 @@
 
     add-int/lit8 v0, v0, 0x1
 
-    invoke-virtual {p1, v0}, Ljava/lang/String;->substring(I)Ljava/lang/String;
+    invoke-virtual {p0, v0}, Ljava/lang/String;->substring(I)Ljava/lang/String;
 
     move-result-object v0
 
-    invoke-virtual {p0}, Ljava/net/NetworkInterface;->getName()Ljava/lang/String;
+    const-string v1, "[0-9]+"
 
-    move-result-object v1
-
-    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v0, v1}, Ljava/lang/String;->matches(Ljava/lang/String;)Z
 
     move-result v1
 
-    if-nez v1, :yes
+    if-eqz v1, :by_name
 
-    invoke-virtual {p0}, Ljava/net/NetworkInterface;->getIndex()I
-
-    move-result v1
-
-    invoke-static {v1}, Ljava/lang/String;->valueOf(I)Ljava/lang/String;
-
-    move-result-object v1
-
-    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-static {v0}, Ljava/lang/Integer;->parseInt(Ljava/lang/String;)I
 
     move-result v0
 
-    return v0
+    invoke-static {v0}, Ljava/net/NetworkInterface;->getByIndex(I)Ljava/net/NetworkInterface;
 
-    # No zone: link-local could be any interface, so leave it alone.
+    move-result-object v0
+
+    return-object v0
+
     :no_zone
-    invoke-virtual {p1}, Ljava/lang/String;->toLowerCase()Ljava/lang/String;
+    invoke-virtual {p0}, Ljava/lang/String;->toLowerCase()Ljava/lang/String;
 
     move-result-object v0
 
@@ -180,17 +175,21 @@
 
     move-result v0
 
-    if-nez v0, :no
+    if-nez v0, :unknown
 
-    :yes
-    const/4 v0, 0x1
+    const-string v0, "wlan0"
 
-    return v0
+    :by_name
+    invoke-static {v0}, Ljava/net/NetworkInterface;->getByName(Ljava/lang/String;)Ljava/net/NetworkInterface;
 
-    :no
+    move-result-object v0
+
+    return-object v0
+
+    :unknown
     const/4 v0, 0x0
 
-    return v0
+    return-object v0
 .end method
 
 # Does the PC say this UDP port is closed? Silence (open, or a firewall)
@@ -252,8 +251,67 @@
     return v0
 .end method
 
+# Can this address be dropped in favour of an IPv4 one in the list?
+.method static hasIPv4Instead(Ljava/lang/String;[Ljava/lang/String;I)Z
+    .locals 6
+
+    const/4 v0, 0x0
+
+    invoke-static {p0}, Lcom/valvesoftware/steamlink/Q1PreferIPv4;->interfaceOf(Ljava/lang/String;)Ljava/net/NetworkInterface;
+
+    move-result-object v1
+
+    if-eqz v1, :no
+
+    array-length v2, p1
+
+    const/4 v3, 0x0
+
+    :next
+    if-ge v3, v2, :no
+
+    aget-object v4, p1, v3
+
+    add-int/lit8 v3, v3, 0x1
+
+    invoke-static {v1, v4}, Lcom/valvesoftware/steamlink/Q1PreferIPv4;->onNetwork(Ljava/net/NetworkInterface;Ljava/lang/String;)Z
+
+    move-result v5
+
+    if-eqz v5, :next
+
+    invoke-static {v4, p2}, Lcom/valvesoftware/steamlink/Q1PreferIPv4;->refused(Ljava/lang/String;I)Z
+
+    move-result v5
+
+    if-nez v5, :closed
+
+    const-string v2, "PreferIPv4: using the PC's IPv4 address instead of its IPv6 one on "
+
+    const/4 v0, 0x1
+
+    goto :say
+
+    :closed
+    const-string v2, "PreferIPv4: the PC's IPv4 port is closed, keeping its IPv6 address on "
+
+    :say
+    invoke-virtual {v1}, Ljava/net/NetworkInterface;->getName()Ljava/lang/String;
+
+    move-result-object v3
+
+    invoke-virtual {v2, v3}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v2
+
+    invoke-static {v2}, Lcom/valvesoftware/steamlink/Q1PreferIPv4;->log(Ljava/lang/String;)V
+
+    :no
+    return v0
+.end method
+
 .method public static fix(Ljava/lang/String;)Ljava/lang/String;
-    .locals 11
+    .locals 10
 
     :try_start
     const-string v0, "~"
@@ -262,141 +320,81 @@
 
     invoke-virtual {p0, v0, v1}, Ljava/lang/String;->split(Ljava/lang/String;I)[Ljava/lang/String;
 
-    move-result-object v0
-
-    array-length v1, v0
-
-    const/4 v2, 0x2
-
-    if-lt v1, v2, :unchanged
-
-    const-string v1, "wlan0"
-
-    invoke-static {v1}, Ljava/net/NetworkInterface;->getByName(Ljava/lang/String;)Ljava/net/NetworkInterface;
-
     move-result-object v1
 
-    if-eqz v1, :unchanged
+    array-length v2, v1
 
-    const/4 v2, 0x0
+    const/4 v3, 0x2
 
-    aget-object v3, v0, v2
-
-    const-string v4, ";"
-
-    invoke-virtual {v3, v4}, Ljava/lang/String;->split(Ljava/lang/String;)[Ljava/lang/String;
-
-    move-result-object v5
-
-    array-length v6, v5
-
-    # v7 = the PC's IPv4 address on the Wi-Fi network, v8 = kept addresses,
-    # v9 = how many were dropped
-    const/4 v7, 0x0
-
-    const/4 v9, 0x0
-
-    new-instance v8, Ljava/lang/StringBuilder;
-
-    invoke-direct {v8}, Ljava/lang/StringBuilder;-><init>()V
-
-    :next
-    if-ge v2, v6, :checked
-
-    aget-object v3, v5, v2
-
-    add-int/lit8 v2, v2, 0x1
-
-    invoke-static {v1, v3}, Lcom/valvesoftware/steamlink/Q1PreferIPv4;->isWifiV6(Ljava/net/NetworkInterface;Ljava/lang/String;)Z
-
-    move-result v10
-
-    if-eqz v10, :keep
-
-    add-int/lit8 v9, v9, 0x1
-
-    goto :next
-
-    :keep
-    invoke-virtual {v8}, Ljava/lang/StringBuilder;->length()I
-
-    move-result v10
-
-    if-eqz v10, :first
-
-    invoke-virtual {v8, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    :first
-    invoke-virtual {v8, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    if-nez v7, :next
-
-    invoke-static {v1, v3}, Lcom/valvesoftware/steamlink/Q1PreferIPv4;->onWifi(Ljava/net/NetworkInterface;Ljava/lang/String;)Z
-
-    move-result v10
-
-    if-eqz v10, :next
-
-    move-object v7, v3
-
-    goto :next
-
-    :checked
-    if-eqz v9, :nothing
-
-    if-eqz v7, :no_ipv4
+    if-lt v2, v3, :unchanged
 
     const/4 v2, 0x1
 
-    aget-object v3, v0, v2
+    aget-object v2, v1, v2
 
-    invoke-static {v3}, Ljava/lang/Integer;->parseInt(Ljava/lang/String;)I
+    invoke-static {v2}, Ljava/lang/Integer;->parseInt(Ljava/lang/String;)I
 
-    move-result v3
+    move-result v2
 
-    invoke-static {v7, v3}, Lcom/valvesoftware/steamlink/Q1PreferIPv4;->refused(Ljava/lang/String;I)Z
+    const/4 v3, 0x0
 
-    move-result v3
+    aget-object v1, v1, v3
 
-    if-nez v3, :closed
+    const-string v4, ";"
 
-    const-string v3, "~"
+    invoke-virtual {v1, v4}, Ljava/lang/String;->split(Ljava/lang/String;)[Ljava/lang/String;
 
-    invoke-virtual {p0, v3}, Ljava/lang/String;->indexOf(Ljava/lang/String;)I
+    move-result-object v1
 
-    move-result v3
+    array-length v5, v1
 
-    invoke-virtual {p0, v3}, Ljava/lang/String;->substring(I)Ljava/lang/String;
+    # v1 = addresses, v2 = port, v3 = index, v6 = kept addresses
+    new-instance v6, Ljava/lang/StringBuilder;
 
-    move-result-object v3
+    invoke-direct {v6}, Ljava/lang/StringBuilder;-><init>()V
 
-    invoke-virtual {v8, v3}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    :next
+    if-ge v3, v5, :finish
 
-    const-string v3, "PreferIPv4: removed the PC's IPv6 address on Wi-Fi, using IPv4"
+    aget-object v7, v1, v3
 
-    invoke-static {v3}, Lcom/valvesoftware/steamlink/Q1PreferIPv4;->log(Ljava/lang/String;)V
+    add-int/lit8 v3, v3, 0x1
 
-    invoke-virtual {v8}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    invoke-static {v7, v1, v2}, Lcom/valvesoftware/steamlink/Q1PreferIPv4;->hasIPv4Instead(Ljava/lang/String;[Ljava/lang/String;I)Z
+
+    move-result v8
+
+    if-nez v8, :next
+
+    invoke-virtual {v6}, Ljava/lang/StringBuilder;->length()I
+
+    move-result v8
+
+    if-eqz v8, :first
+
+    invoke-virtual {v6, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    :first
+    invoke-virtual {v6, v7}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    goto :next
+
+    :finish
+    invoke-virtual {p0, v0}, Ljava/lang/String;->indexOf(Ljava/lang/String;)I
+
+    move-result v0
+
+    invoke-virtual {p0, v0}, Ljava/lang/String;->substring(I)Ljava/lang/String;
+
+    move-result-object v0
+
+    invoke-virtual {v6, v0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    invoke-virtual {v6}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
 
     move-result-object v0
 
     return-object v0
-
-    :nothing
-    const-string v3, "PreferIPv4: no IPv6 address on Wi-Fi, nothing to do"
-
-    goto :say
-
-    :no_ipv4
-    const-string v3, "PreferIPv4: no IPv4 address on the Wi-Fi network, left as is"
-
-    goto :say
-
-    :closed
-    const-string v3, "PreferIPv4: the PC's IPv4 port is closed, left as is"
-
-    :say
-    invoke-static {v3}, Lcom/valvesoftware/steamlink/Q1PreferIPv4;->log(Ljava/lang/String;)V
     :try_end
     .catch Ljava/lang/Exception; {:try_start .. :try_end} :failed
 
