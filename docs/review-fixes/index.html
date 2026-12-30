@@ -43,10 +43,14 @@
 
   /* Cards and layout */
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 24px; }
-  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; grid-template-areas: "steps side";
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 370px; grid-template-areas: "steps side";
             gap: 24px; align-items: start; }
   .steps-panel { grid-area: steps; }
-  .side { grid-area: side; display: grid; gap: 16px; position: sticky; top: 24px; }
+  /* Fills the window's height; the script sets --side-height as the page scrolls. */
+  .side { grid-area: side; display: flex; flex-direction: column; gap: 16px; position: sticky; top: 24px;
+          height: var(--side-height, calc(100vh - 48px)); }
+  #before { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+  #output { flex: 1 0 170px; min-height: 0; display: flex; flex-direction: column; }
   #troubleshooting, #changes { margin-top: 24px; }
   /* Stacked: before you start, the steps, then their output. */
   @media (max-width: 820px) {
@@ -54,6 +58,7 @@
     .side { display: contents; }
     #before { grid-area: before; }
     #output { grid-area: output; }
+    #output-body { max-height: 60vh; }
   }
   @media (max-width: 600px) {
     .wrap { padding: 24px 14px 40px; }
@@ -87,12 +92,14 @@
 
   /* Before you start: a checklist */
   .checklist { list-style: none; padding: 0; margin: 0; }
-  .checklist li { position: relative; padding-left: 30px; margin: 0 0 12px; font-size: 0.95rem; }
+  .checklist li { position: relative; padding-left: 30px; margin: 0 0 8px; font-size: 0.9rem; line-height: 1.45; }
   .checklist li::before { content: "✓"; position: absolute; left: 0; top: 1px; width: 20px; height: 20px;
                           border-radius: 50%; background: var(--accent-soft); color: var(--accent);
                           font-size: 0.75rem; font-weight: 700; display: grid; place-items: center; }
   .checklist strong { display: block; }
-  .side h2 { font-size: 1.05rem; }
+  .side h2 { font-size: 1.05rem; margin-bottom: 8px; }
+  .side .card { padding: 16px 18px; }
+  .side .muted { font-size: 0.85rem; margin-bottom: 0; }
 
   /* Buttons */
   button, .button { font: inherit; padding: 9px 18px; border-radius: 8px; border: 1px solid var(--accent);
@@ -117,9 +124,12 @@
          font: 0.85rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
          white-space: pre-wrap; overflow-wrap: anywhere; }
   #log:empty, .log:empty { display: none; }
-  /* The output panel beside the steps: hidden until there's output, scrolls itself. */
-  #output:has(#log:empty):has(#module-log:empty) { display: none; }
-  #output #log, #output .log { margin-top: 0; max-height: 50vh; overflow-y: auto; }
+  /* The output panel beside the steps: one box that scrolls. */
+  #output-body { position: relative; flex: 1 1 0; min-height: 80px; overflow-y: auto; background: var(--code);
+                 border-radius: 8px; padding: 10px 12px; }
+  #output-body:has(#log:empty):has(#module-log:empty)::before { content: "Nothing yet. Progress from the steps shows here.";
+                 color: var(--muted); font-size: 0.9rem; }
+  #output #log, #output .log { margin: 0; padding: 0; background: none; }
   #output #log:not(:empty) + .log { margin-top: 12px; }
   #module-log::before { content: "Wired streaming module"; display: block; margin-bottom: 4px;
                         font: 600 0.75rem/1.4 system-ui, sans-serif; color: var(--muted); }
@@ -164,7 +174,7 @@
     <a class="source" href="https://github.com/MisterAnderson91/quest1-steamlink-patcher">Source on GitHub</a>
   </header>
 
-  <div class="card warning"><strong>Test version</strong> of a new layout for this page. The patcher
+  <div class="card warning" style="padding: 8px 18px"><strong>Test version</strong> of a new layout for this page. The patcher
     itself is the same as on the <a href="../">main page</a>.</div>
 
   <div class="card warning" id="browser-warning" hidden>
@@ -250,24 +260,6 @@
     </section>
 
     <aside class="side">
-      <section class="card" id="output" aria-live="polite">
-        <h2>Output</h2>
-        <div id="log"></div>
-        <div id="module-log" class="log"></div>
-        <div id="unsupported" class="notice" hidden>
-          <p><strong id="unsupported-title"></strong></p>
-          <ul id="unsupported-problems"></ul>
-          <p id="unsupported-effect"></p>
-          <p>This usually just means Valve has updated Steam Link and the patcher needs an update too.
-            Please let us know: the button opens a bug report with the version and the log filled in.</p>
-          <p><a id="unsupported-report" class="button" target="_blank" rel="noopener">Report this version</a>
-            <a class="button secondary" target="_blank" rel="noopener"
-              href="https://github.com/MisterAnderson91/quest1-steamlink-patcher/issues">See if it's already reported</a></p>
-          <p class="muted">Until it's fixed, the Steam Link from an older SteamVR may work: in Steam, open
-            SteamVR's Properties, choose the <code>previous</code> beta under Betas, then patch the APK it
-            installs.</p>
-        </div>
-      </section>
       <section class="card" id="before">
         <h2>Before you start</h2>
         <ul class="checklist">
@@ -285,6 +277,26 @@
         <p class="muted">Meta no longer supports the Quest 1. If the Developer Mode switch doesn't appear
           for yours in today's Horizon app, please
           <a href="https://github.com/MisterAnderson91/quest1-steamlink-patcher/issues">open an issue</a>.</p>
+      </section>
+      <section class="card" id="output" aria-live="polite">
+        <h2>Output</h2>
+        <div id="output-body">
+          <div id="log"></div>
+          <div id="module-log" class="log"></div>
+          <div id="unsupported" class="notice" hidden>
+            <p><strong id="unsupported-title"></strong></p>
+            <ul id="unsupported-problems"></ul>
+            <p id="unsupported-effect"></p>
+            <p>This usually just means Valve has updated Steam Link and the patcher needs an update too.
+              Please let us know: the button opens a bug report with the version and the log filled in.</p>
+            <p><a id="unsupported-report" class="button" target="_blank" rel="noopener">Report this version</a>
+              <a class="button secondary" target="_blank" rel="noopener"
+                href="https://github.com/MisterAnderson91/quest1-steamlink-patcher/issues">See if it's already reported</a></p>
+            <p class="muted">Until it's fixed, the Steam Link from an older SteamVR may work: in Steam, open
+              SteamVR's Properties, choose the <code>previous</code> beta under Betas, then patch the APK it
+              installs.</p>
+          </div>
+        </div>
       </section>
     </aside>
   </div>
@@ -394,8 +406,20 @@ function log(msg, cls) {
   line.textContent = msg;
   if (cls) line.className = cls;
   logEl.append(line);
-  logEl.scrollTop = logEl.scrollHeight;
+  $('output-body').scrollTop = $('output-body').scrollHeight;
 }
+
+// Size the side column so the output panel ends at the bottom of the window.
+// Before you start only shrinks (and scrolls) if the window is too short for both.
+function sizeSide() {
+  const side = document.querySelector('.side');
+  const room = window.innerHeight - 24;
+  const top = Math.max(24, side.parentElement.getBoundingClientRect().top);
+  side.style.setProperty('--side-height', `${Math.max(360, room - top)}px`);
+}
+addEventListener('scroll', sizeSide, { passive: true });
+addEventListener('resize', sizeSide);
+sizeSide();
 
 // --- Where the APK is, per platform ----------------------------------------------
 
@@ -516,6 +540,7 @@ function showUnsupported(version, problems, fatal) {
   const text = [...logEl.children].map((line) => line.textContent).join('\n');
   $('unsupported-report').href = reportUrl(version, text);
   $('unsupported').hidden = false;
+  $('output-body').scrollTop = $('unsupported').offsetTop - 10;
 }
 
 $('patch').addEventListener('click', async () => {
@@ -573,7 +598,7 @@ $('module-install').addEventListener('click', async () => {
     line.textContent = msg;
     if (cls) line.className = cls;
     $('module-log').append(line);
-    $('module-log').scrollTop = $('module-log').scrollHeight;
+    $('output-body').scrollTop = $('output-body').scrollHeight;
   };
   $('module-log').textContent = '';
   $('module-install').disabled = true;
@@ -649,6 +674,7 @@ $('save-log').addEventListener('click', async () => {
 if (!navigator.usb) {
   $('browser-warning').hidden = false; $('module-install').disabled = true; $('save-log').disabled = true;
   $('fix-window').disabled = true;
+  sizeSide(); // the warning moved the columns down
 }
 </script>
 </body>
