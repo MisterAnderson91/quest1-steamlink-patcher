@@ -187,6 +187,7 @@ systemDark.addEventListener('change', applyTheme);
   .trouble .item:first-child { padding-left: 0; }
   .trouble .item:last-child { padding-right: 0; }
   .trouble .item + .item { border-left: 1px solid var(--border); }
+  .trouble h3.more { margin-top: 20px; }
   @media (max-width: 920px) {
     .trouble { grid-template-columns: minmax(0, 1fr); }
     .trouble .item { padding: 0; }
@@ -440,6 +441,10 @@ systemDark.addEventListener('change', applyTheme);
         <h3>Stuck on "Connecting", or a black screen with loading dots</h3>
         <p>SteamVR on the PC may be stuck from an earlier session. Quit SteamVR on the PC and connect again;
           if it won't quit, restart the PC (on Linux, <code>pkill -9 vrserver</code> also works).</p>
+        <h3 class="more">Error 450, "Host not responding"</h3>
+        <p>This can be a SteamVR bug with IPv6, unrelated to this patch. Try disabling IPv6 on the PC's
+          network connection, then restart Steam. On a Steam Deck or Steam Machine, do it in desktop mode:
+          the network's settings, IPv6 tab.</p>
       </div>
       <div class="item">
         <h3>Anything else</h3>
