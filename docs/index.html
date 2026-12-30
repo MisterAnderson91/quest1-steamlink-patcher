@@ -41,12 +41,10 @@
   .hero .lead { font-size: 1.08rem; color: var(--muted); margin: 0; max-width: 720px; }
   .hero .source { flex: none; font-size: 0.9rem; white-space: nowrap; margin-top: 10px; }
 
-  .hero h1 svg { width: 1.6em; height: 1.35em; vertical-align: -0.25em; margin-right: 0.3em; }
 
   /* Sketches in the empty margins of wide windows */
   .sketch { fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
   .sketch .thin { stroke-width: 1.5; opacity: 0.6; }
-  .hero .sketch { color: var(--accent); stroke-width: 9; }
   .art { display: none; position: fixed; top: 0; height: 100vh; padding: 32px 0; pointer-events: none;
          width: min(260px, calc((100vw - 1120px) / 2 - 20px)); color: var(--art); opacity: 0.5; }
   .art.left { right: calc(50% + 560px); } .art.right { left: calc(50% + 560px); }
@@ -254,7 +252,7 @@
 <div class="wrap">
   <header class="hero">
     <div>
-      <h1><svg class="sketch" viewBox="8 24 230 194" aria-hidden="true"><path d="M40 112c14-5 82-14 104-14 13 0 19 7 19 19v74c0 13-6 19-19 20-24 1-84-4-103-8-13-3-19-10-20-21l-3-46c-1-13 8-19 22-24z"/><circle cx="46" cy="134" r="7"/><circle cx="136" cy="123" r="7"/><circle cx="50" cy="180" r="7"/><circle cx="136" cy="186" r="7"/><path d="M163 101c26 2 38 8 38 24M201 162c0 22-12 30-40 44M96 98c6-38 38-66 74-62 34 4 56 32 54 66-3 26-18 44-44 48"/></svg>Steam Link VR for the original Oculus Quest</h1>
+      <h1>Steam Link VR for the original Oculus Quest</h1>
       <p class="lead">Valve's Steam Link VR app doesn't run on the Quest 1. This page patches the copy that
         comes with <strong>your own SteamVR install</strong> and installs it on your headset. Everything
         happens in your browser; nothing is uploaded.</p>
