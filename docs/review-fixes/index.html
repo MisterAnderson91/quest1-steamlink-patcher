@@ -11,12 +11,14 @@
   :root {
     --bg: #e8edf2; --bg-top: #d3dee8; --card: #ffffff; --text: #1b2838; --muted: #50647a; --border: #c5d0db;
     --accent: #0b6cbd; --accent-text: #ffffff; --accent-soft: #dcebf8; --btn: linear-gradient(90deg, #0b74c9, #2459d6);
+    --btn-done: linear-gradient(90deg, #2f7d1c, #256a15);
     --ok: #2f7d1c; --err: #c5341a; --code: #edf1f5; --art: #2a475e;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #0e141b; --bg-top: #1f3447; --card: #18222d; --text: #dcdedf; --muted: #a0b2c4; --border: #2a3f53;
       --accent: #3dadff; --accent-text: #0e141b; --accent-soft: #1d3a53; --btn: linear-gradient(90deg, #06bfff, #3d8bff);
+      --btn-done: linear-gradient(90deg, #6fd055, #4bb035);
       --ok: #6fd055; --err: #ff7359; --code: #0f1821; --art: #66b8ec;
     }
   }
@@ -116,6 +118,10 @@
   button.secondary, .button.secondary { background: transparent; border-color: var(--accent); color: var(--accent); }
   button:disabled, button.secondary:disabled { background: var(--code); border-color: var(--border); color: var(--muted);
            opacity: 0.8; cursor: default; }
+  /* The step worked: green, with a tick. */
+  button.done, button.secondary.done, button.done:disabled, button.secondary.done:disabled, .card a.button.secondary.done {
+           background: var(--btn-done) border-box; border-color: transparent; color: var(--accent-text); opacity: 1; }
+  .done::after { content: " \2713"; }
   button.small { padding: 4px 10px; font-size: 0.85rem; font-weight: 400; }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 12px 0 4px; }
   .card a.button:not(.secondary) { color: var(--accent-text); }
@@ -340,7 +346,7 @@
           </ul>
           <div class="actions">
             <button id="module-install">Copy to headset and install</button>
-            <a class="button secondary" href="q1_steamlink_usb.zip?v=8277b119eb" download>Download module</a>
+            <a id="module-download" class="button secondary" href="q1_steamlink_usb.zip?v=8277b119eb" download>Download module</a>
           </div>
         </li>
       </ol>
@@ -482,6 +488,11 @@ const $ = (id) => document.getElementById(id);
 const logEl = $('log');
 let patched = null; // { name, bytes }
 
+// Turn a button green once its step has worked (and back when it starts over).
+function setDone(done, ...ids) {
+  for (const id of ids) $(id).classList.toggle('done', done);
+}
+
 async function fetchBytes(url) {
   const resp = await fetch(url);
   if (!resp.ok) throw new Error(`couldn't load ${url.split('?')[0]} (HTTP ${resp.status}); reload the page and try again`);
@@ -573,27 +584,41 @@ $('apk').addEventListener('change', () => chooseFile($('apk').files[0]));
 let chosenFile = null;
 
 async function chooseFile(file) {
-  chosenFile = file || null;
+  chosenFile = null;
   logEl.textContent = '';
   patched = null;
+  setDone(false, 'choose', 'patch', 'install', 'download');
   $('patch').disabled = $('install').disabled = $('download').disabled = true;
   $('unsupported').hidden = true;
   $('apk-name').textContent = file ? file.name : 'No file chosen';
   if (!file) return;
+  // Only the name is checked, so a Steam update can't break this step; the
+  // patcher itself says what's wrong if the file isn't usable.
+  if (!/\.apk$/i.test(file.name)) {
+    log('Error: that\'s not an .apk file. Choose android-steamlinkvr-release.apk from your SteamVR folder.', 'err');
+    return;
+  }
+  chosenFile = file;
+  let info = null;
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const info = inspectApk(bytes);
-    if (info.patched) {
-      patched = { name: file.name, bytes };
-      log(`This is Steam Link VR ${info.version}, already patched and signed. You can install it as it is.`, 'ok');
-      $('install').disabled = !navigator.usb;
-      $('download').disabled = false;
-    } else {
-      log(`Steam Link VR ${info.version}. Ready to patch.`);
-      $('patch').disabled = false;
-    }
+    if (chosenFile !== file) return; // another file was chosen meanwhile
+    info = inspectApk(bytes);
+    if (info.patched) patched = { name: file.name, bytes };
   } catch (e) {
-    log(`Error: ${e.message}`, 'err');
+    if (chosenFile !== file) return;
+    console.error(e);
+  }
+  setDone(true, 'choose');
+  if (patched) {
+    log(`This is Steam Link VR ${info.version}, already patched and signed. You can install it as it is.`, 'ok');
+    setDone(true, 'patch');
+    $('install').disabled = !navigator.usb;
+    $('download').disabled = false;
+  } else {
+    log(info ? `Steam Link VR ${info.version}. Ready to patch.`
+      : "Couldn't read this file's version, but you can still try to patch it.");
+    $('patch').disabled = false;
   }
 }
 
@@ -621,7 +646,8 @@ function showUnsupported(version, problems, fatal) {
 $('patch').addEventListener('click', async () => {
   logEl.textContent = '';
   $('unsupported').hidden = true;
-  $('patch').disabled = $('install').disabled = $('download').disabled = true;
+  setDone(false, 'patch', 'install', 'download');
+  $('choose').disabled = $('patch').disabled = $('install').disabled = $('download').disabled = true;
   try {
     const apk = new Uint8Array(await chosenFile.arrayBuffer());
     const dex = await fetchBytes('classes2.dex?v=98239a3dc7');
@@ -632,6 +658,7 @@ $('patch').addEventListener('click', async () => {
     patched = { name: `steamlinkvr-${version}-quest1.apk`, bytes };
     log(`Done: ${patched.name}`, 'ok');
     if (problems.length) showUnsupported(version, problems, false);
+    else setDone(true, 'patch');
     $('install').disabled = !navigator.usb;
     $('download').disabled = false;
   } catch (e) {
@@ -639,7 +666,7 @@ $('patch').addEventListener('click', async () => {
     if (e instanceof UnsupportedApk) showUnsupported(e.version || 'unknown version', [e.message], true);
     console.error(e);
   } finally {
-    $('patch').disabled = false;
+    $('choose').disabled = $('patch').disabled = false;
   }
 });
 
@@ -648,22 +675,27 @@ $('download').addEventListener('click', () => {
   const a = Object.assign(document.createElement('a'), { href: url, download: patched.name });
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
+  setDone(true, 'download');
 });
 
 $('install').addEventListener('click', async () => {
-  $('install').disabled = true;
+  setDone(false, 'install');
+  const patchWasDisabled = $('patch').disabled;
+  $('choose').disabled = $('patch').disabled = $('install').disabled = true;
   let adb;
   try {
     const { connectHeadset, installApk } = await import('./adb.js?v=c46199b1fc');
     adb = await connectHeadset(log);
     await installApk(adb, patched.bytes, (m) => log(m, m.startsWith('Installed') ? 'ok' : ''),
       async (msg) => window.confirm(msg));
+    setDone(true, 'install');
   } catch (e) {
     log(`Error: ${e.message}`, 'err');
     console.error(e);
   } finally {
     if (adb) await adb.close().catch(() => {});
-    $('install').disabled = false;
+    $('choose').disabled = $('install').disabled = false;
+    $('patch').disabled = patchWasDisabled;
   }
 });
 
@@ -676,6 +708,7 @@ $('module-install').addEventListener('click', async () => {
     $('output-body').scrollTop = $('output-body').scrollHeight;
   };
   $('module-log').textContent = '';
+  setDone(false, 'module-install');
   $('module-install').disabled = true;
   let adb;
   try {
@@ -683,7 +716,8 @@ $('module-install').addEventListener('click', async () => {
     const { connectHeadset, installMagiskModule } = await import('./adb.js?v=c46199b1fc');
     adb = await connectHeadset(mlog);
     const ok = await installMagiskModule(adb, zip, (m) => mlog(m, m.startsWith('Installed') ? 'ok' : ''));
-    if (!ok) mlog('Not installed: the module needs root and Magisk. With Magisk set up, you can also '
+    if (ok) setDone(true, 'module-install');
+    else mlog('Not installed: the module needs root and Magisk. With Magisk set up, you can also '
       + 'use "Download module" and install it in the Magisk app (Modules, Install from storage).', 'err');
   } catch (e) {
     mlog(`Error: ${e.message}`, 'err');
@@ -694,6 +728,8 @@ $('module-install').addEventListener('click', async () => {
   }
 });
 
+$('module-download').addEventListener('click', () => setDone(true, 'module-download'));
+
 $('fix-window').addEventListener('click', async () => {
   const flog = (msg, cls) => {
     const line = document.createElement('div');
@@ -702,6 +738,7 @@ $('fix-window').addEventListener('click', async () => {
     $('fix-window-status').append(line);
   };
   $('fix-window-status').textContent = '';
+  setDone(false, 'fix-window');
   $('fix-window').disabled = true;
   let adb;
   try {
@@ -709,6 +746,7 @@ $('fix-window').addEventListener('click', async () => {
     adb = await connectHeadset(flog);
     await fixStuckWindow(adb, flog);
     flog('Done. Wait a few seconds for the menu to come back, then open Steam Link again.', 'ok');
+    setDone(true, 'fix-window');
   } catch (e) {
     flog(`Error: ${e.message}`, 'err');
     console.error(e);
@@ -726,6 +764,7 @@ $('save-log').addEventListener('click', async () => {
     $('save-log-status').append(line);
   };
   $('save-log-status').textContent = '';
+  setDone(false, 'save-log');
   $('save-log').disabled = true;
   let adb;
   try {
@@ -737,6 +776,7 @@ $('save-log').addEventListener('click', async () => {
     Object.assign(document.createElement('a'), { href: url, download: name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
     slog(`Saved ${name} (${Math.round(text.length / 1024)} KB) to your downloads.`, 'ok');
+    setDone(true, 'save-log');
   } catch (e) {
     slog(`Error: ${e.message}`, 'err');
     console.error(e);
