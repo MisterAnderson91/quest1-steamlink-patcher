@@ -21,10 +21,17 @@
       --ok: #6fd055; --err: #ff7359; --code: #0f1821; --art: #66b8ec;
     }
   }
+  /* Fixed to the window, so .wrap's own copy lines up with the page's. */
+  :root { --page: radial-gradient(120% 620px at 50% 0, var(--bg-top), transparent) no-repeat fixed var(--bg); }
   *, ::before, ::after { box-sizing: border-box; }
-  body { margin: 0; background: radial-gradient(120% 620px at 50% 0, var(--bg-top), transparent) no-repeat var(--bg); color: var(--text);
+  body { margin: 0; background: var(--page); color: var(--text);
          font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   .wrap { position: relative; max-width: 1120px; margin: 0 auto; padding: 40px 24px 56px; }
+  /* A solid backing a little wider than the cards: the sketches disappear behind it. */
+  .wrap { z-index: 1; min-height: 100vh; }
+  .wrap::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--page);
+                  -webkit-mask: linear-gradient(90deg, transparent, #000 20px calc(100% - 20px), transparent);
+                  mask: linear-gradient(90deg, transparent, #000 20px calc(100% - 20px), transparent); }
   a { color: var(--accent); }
   p { margin: 8px 0; }
   ul { padding-left: 20px; margin: 8px 0; }
@@ -44,13 +51,14 @@
   .hero .source { flex: none; font-size: 0.9rem; white-space: nowrap; margin-top: 10px; }
 
 
-  /* Sketches in the empty margins of wide windows */
+  /* Sketches beside the content. Always the same size: in narrower windows they stay
+     by the window's edge and the content covers them. */
   .sketch { fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
   .sketch .thin { stroke-width: 1.5; opacity: 0.6; }
-  .art { display: none; position: fixed; top: 0; height: 100vh; padding: 32px 0; pointer-events: none;
-         width: min(260px, calc((100vw - 1120px) / 2 - 20px)); color: var(--art); opacity: 0.5; }
-  .art.left { right: calc(50% + 560px); } .art.right { left: calc(50% + 560px); }
-  @media (min-width: 1380px) { .art { display: block; } }
+  .art { position: fixed; top: max(0px, calc(50vh - 400px)); width: 240px; height: 800px; pointer-events: none;
+         color: var(--art); opacity: 0.5; }
+  .art.left { left: max(12px, calc(50% - 816px)); } .art.right { right: max(12px, calc(50% - 816px)); }
+  @media (max-width: 1144px) { .art { display: none; } } /* completely covered */
 
   /* Cards and layout */
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 24px; }
