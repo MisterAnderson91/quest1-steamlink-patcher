@@ -123,7 +123,8 @@ The Quest 1 can't do Steam Link's wired mode by itself: its USB network mode
 is locked away. On a headset with an unlocked bootloader, root and
 **Magisk**, a small Magisk module from this project
 ([magisk-module/](magisk-module/)) turns it on. Steam Link then streams over
-the cable with Wi-Fi as a backup, or over the cable alone with Wi-Fi off.
+the cable with Wi-Fi as a backup, or over the cable alone with the headset's
+Wi-Fi off.
 Wireless streaming works without any of this.
 
 - Needs: an original Quest on its final firmware, bootloader unlocked (e.g.
@@ -137,6 +138,11 @@ Wireless streaming works without any of this.
   automatically (headset `10.86.13.37`, PC `10.86.13.38`). Tested streaming
   from SteamOS; Windows should work (it has the USB network driver built in)
   but is untested.
+- Keep your PC connected to a network, by Wi-Fi or Ethernet. Without one, the
+  headset may not find it over the cable.
+- Since v1.4 the module uses only IPv4 on the cable, to avoid a SteamVR bug
+  that causes error 450. The Magisk app shows your version under Modules; the
+  top of the web page shows the current one. To update, install it again and restart.
 - To remove it: Magisk app → Modules → remove, then restart.
 
 ## Signing

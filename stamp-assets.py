@@ -9,15 +9,23 @@ GitHub Pages lets browsers cache every file for 10 minutes (and Chrome can
 keep an ES module longer), so after an update a page could run an old
 apkpatch.js or classes2.dex. Each reference gets "?v=<first 10 hex digits
 of the file's sha256>", so a changed file has a new URL. Run before
-committing changes under docs/.
+committing changes under docs/ (after build-module.sh, if the module changed:
+versions shown on the pages are set below).
 """
 import hashlib
 import re
+import zipfile
 from pathlib import Path
 
 DOCS = Path(__file__).resolve().parent / 'docs'
 ASSETS = ('apkpatch.js', 'apksign.js', 'adb.js', 'classes2.dex', 'q1_steamlink_usb.zip')
 REF = re.compile(r"""(['"])((?:\.\.?/)?)(%s)(?:\?v=[0-9a-f]*)?\1""" % '|'.join(map(re.escape, ASSETS)))
+
+# Shown at the top of the pages: (version, release date). Raise a version, and
+# set its date, whenever what it makes or installs changes; not for page text.
+PATCHER = ('1.1', '30 December 2026')
+WORKAROUND_VERSION = ('1.1', '31 December 2026')
+MODULE = ('1.4', '31 December 2026')
 
 NOTICE = '''  <div class="card warning" id="workaround-notice">
     <p><strong>Only use this version if the one on the <a href="../">main page</a> isn't working</strong>
@@ -35,6 +43,9 @@ NOTICE = '''  <div class="card warning" id="workaround-notice">
 
 # (text on the main page, text on the workaround page, times it appears)
 WORKAROUND = (
+    (f'<strong>patcher v{PATCHER[0]}</strong> ({PATCHER[1]}), ',
+     f'<strong>patcher v{PATCHER[0]}</strong> ({PATCHER[1]}), <strong>IPv6 workaround '
+     f'v{WORKAROUND_VERSION[0]}</strong> ({WORKAROUND_VERSION[1]}), ', 1),
     ('<title>Quest 1 Steam Link Patcher</title>\n',
      '<title>Quest 1 Steam Link Patcher (IPv6 workaround)</title>\n<meta name="robots" content="noindex">\n', 1),
     ('  <div class="card warning" id="browser-warning" hidden>\n',
@@ -88,6 +99,25 @@ def stamp_page(page):
     print(f'{page.relative_to(DOCS)}: {count} references{" (updated)" if new != text else ""}')
 
 
+def stamp_versions():
+    page = DOCS / 'index.html'
+    with zipfile.ZipFile(DOCS / 'q1_steamlink_usb.zip') as z:
+        module = re.search(r'^version=v(\S+)$', z.read('module.prop').decode(), re.M).group(1)
+    if module != MODULE[0]:
+        raise SystemExit(f'the module zip is v{module}: update MODULE (version and date) in stamp-assets.py')
+    script = re.search(r"^VERSION = '([^']+)'", (DOCS.parent / 'quest1_patcher.py').read_text(), re.M).group(1)
+    if script != PATCHER[0]:
+        raise SystemExit(f'quest1_patcher.py is v{script}, PATCHER in stamp-assets.py is v{PATCHER[0]}')
+    line = (f'Current versions: <strong>patcher v{PATCHER[0]}</strong> ({PATCHER[1]}), '
+            f'<strong>wired streaming module v{module}</strong> ({MODULE[1]})')
+    text, count = re.subn(r'(id="versions">).*?(</p>)', lambda m: m.group(1) + line + m.group(2), page.read_text())
+    if count != 1:
+        raise SystemExit(f'index.html: expected one versions line, found {count}')
+    page.write_text(text)
+    print(f'patcher v{PATCHER[0]}, workaround v{WORKAROUND_VERSION[0]}, module v{module}')
+
+
+stamp_versions()
 stamp_page(DOCS / 'index.html')
 build_workaround_page()
 stamp_page(DOCS / 'ipv6-workaround' / 'index.html')

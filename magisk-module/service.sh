@@ -17,6 +17,7 @@ BB=/data/adb/magisk/busybox
 IP=10.86.13.37
 PEER=10.86.13.38
 PREFIX=29
+V6OFF=/proc/sys/net/ipv6/conf/usb0/disable_ipv6
 DEV_MAC=02:51:31:00:00:01    # headset side
 HOST_MAC=02:51:31:00:00:02   # the PC's side
 
@@ -82,6 +83,9 @@ while true; do
     ifindex=$(cat /sys/class/net/usb0/ifindex)
     if [ "$ifindex" != "$last_ifindex" ] || ! ip -4 addr show usb0 | grep -q "inet $IP/"; then
       ip link set usb0 down
+      # IPv4 only: if Steam sees an IPv6 address for the PC here, Steam Link
+      # may try only that one, where SteamVR isn't listening (error 450).
+      echo 1 > $V6OFF
       ip addr add $IP/$PREFIX dev usb0 2>/dev/null
       if dhcpd_running; then
         kill "$(cat $MODDIR/udhcpd.pid)"
@@ -89,15 +93,12 @@ while true; do
       fi
       start_dhcpd
       ip link set usb0 up
-      say "usb0 up as $IP/$PREFIX"
+      say "usb0 up as $IP/$PREFIX (IPv6 off: $(cat $V6OFF))"
     fi
     last_ifindex=$ifindex
     # 3. Routing. Android routes apps per network and doesn't know usb0;
-    #    these let traffic for usb0's own subnet (and link-local) through.
+    #    this lets traffic for usb0's own subnet through.
     ip rule | grep -q "^99:" || ip rule add from all lookup main pref 99
-    ip -6 rule | grep -q "^99:" || ip -6 rule add from all lookup main pref 99
-    ip -6 route show table main | grep -q "fe80::/64 dev usb0" \
-      || ip -6 route add fe80::/64 dev usb0 table main 2>/dev/null
     # 4. Keep the DHCP server running if it ever exits.
     dhcpd_running || start_dhcpd
   fi

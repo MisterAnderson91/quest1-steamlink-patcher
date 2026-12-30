@@ -46,6 +46,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+VERSION = '1.1'  # also in stamp-assets.py
+
 PACKAGE = 'com.valvesoftware.steamlinkvr'
 APK_NAME = 'android-steamlinkvr-release.apk'
 STEAMVR_APK = Path('steamapps', 'common', 'SteamVR', 'drivers', 'vrlink', 'resources', APK_NAME)
@@ -1164,6 +1166,7 @@ def install(adb, serial, apk, assume_yes, force_device):
 
 def main():
     p = argparse.ArgumentParser(description='Patch Steam Link VR for the original Oculus Quest.')
+    p.add_argument('--version', action='version', version=f'quest1_patcher v{VERSION}')
     p.add_argument('--apk', type=Path, help='Steam Link APK to patch (default: from your SteamVR install)')
     p.add_argument('--output-dir', type=Path, default=Path.cwd(), help='where to save the patched APK')
     p.add_argument('--no-install', action='store_true', help="only build the APK, don't install it")

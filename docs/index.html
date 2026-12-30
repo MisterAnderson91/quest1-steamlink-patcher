@@ -58,6 +58,7 @@ systemDark.addEventListener('change', applyTheme);
   /* Header */
   .hero { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px;
           margin-bottom: 32px; }
+  .hero .versions { margin: 12px 0 0; font-size: 0.92rem; }
   .hero .lead { font-size: 1.08rem; color: var(--muted); margin: 0; max-width: 720px; }
   .hero-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
   .hero .source { font-size: 0.9rem; white-space: nowrap; }
@@ -291,6 +292,7 @@ systemDark.addEventListener('change', applyTheme);
       <p class="lead">Valve's Steam Link VR app doesn't run on the Quest 1. This page patches the copy that
         comes with <strong>your own SteamVR install</strong> and installs it on your headset. Everything
         happens in your browser; nothing is uploaded.</p>
+      <p class="versions" id="versions">Current versions: <strong>patcher v1.1</strong> (30 December 2026), <strong>wired streaming module v1.4</strong> (31 December 2026)</p>
     </div>
     <div class="hero-side">
       <div class="theme" role="group" aria-label="Colour theme">
@@ -366,7 +368,7 @@ systemDark.addEventListener('change', applyTheme);
           <p>Wireless streaming works without any of this. The Quest 1 can't do Steam Link's wired mode by
             itself: its USB network mode is locked away. On a headset with an unlocked bootloader, root and
             <strong>Magisk</strong>, a small Magisk module from this project turns it on. Steam Link then
-            streams over the cable with Wi-Fi as a backup (or the cable alone with Wi-Fi off).</p>
+            streams over the cable with Wi-Fi as a backup (or the cable alone, with the headset's Wi-Fi off).</p>
           <ul class="tips">
             <li>Needs: an original Quest on its final firmware, bootloader unlocked (e.g. with QuestStack, which
               <strong>wipes the headset</strong>), Magisk installed, and the patched Steam Link from above.</li>
@@ -375,10 +377,15 @@ systemDark.addEventListener('change', applyTheme);
               untested.</li>
             <li>The module sets the headset's cable address to <code>10.86.13.37</code> and the PC's to
               <code>10.86.13.38</code>. Remove it any time in the Magisk app (Modules), then restart.</li>
+            <li>Keep your PC connected to a network, by Wi-Fi or Ethernet. Without one, the headset may not find
+              it over the cable.</li>
+            <li>Since v1.4 the module uses only IPv4 on the cable, to avoid a SteamVR bug that causes error 450.
+              The Magisk app shows your version under Modules; the current one is at the top of this page. To
+              update, install it again and restart.</li>
           </ul>
           <div class="actions">
             <button id="module-install">Copy to headset and install</button>
-            <a class="button secondary" href="q1_steamlink_usb.zip?v=9e6c196ced" download>Download module</a>
+            <a class="button secondary" href="q1_steamlink_usb.zip?v=4636c4cb1f" download>Download module</a>
           </div>
         </li>
       </ol>
@@ -765,7 +772,7 @@ $('module-install').addEventListener('click', async () => {
   $('module-install').disabled = true;
   let adb;
   try {
-    const zip = await fetchBytes('q1_steamlink_usb.zip?v=9e6c196ced');
+    const zip = await fetchBytes('q1_steamlink_usb.zip?v=4636c4cb1f');
     const { connectHeadset, installMagiskModule } = await import('./adb.js?v=7a249747d5');
     adb = await connectHeadset(mlog);
     const ok = await installMagiskModule(adb, zip, (m) => mlog(m, m.startsWith('Installed') ? 'ok' : ''));
