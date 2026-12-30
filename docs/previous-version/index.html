@@ -158,7 +158,7 @@
         <code>10.86.13.38</code>. Remove it any time in the Magisk app (Modules), then restart.</li>
     </ul>
     <button id="module-install">Copy to headset and install</button>
-    <a class="button secondary" href="q1_steamlink_usb.zip?v=8277b119eb" download>Download module</a>
+    <a class="button secondary" href="q1_steamlink_usb.zip?v=3679dfa1f0" download>Download module</a>
     <div id="module-log" class="log"></div>
   </div>
 
@@ -395,7 +395,7 @@ $('module-install').addEventListener('click', async () => {
   $('module-install').disabled = true;
   let adb;
   try {
-    const zip = new Uint8Array(await (await fetch('q1_steamlink_usb.zip?v=8277b119eb')).arrayBuffer());
+    const zip = new Uint8Array(await (await fetch('q1_steamlink_usb.zip?v=3679dfa1f0')).arrayBuffer());
     const { connectHeadset, installMagiskModule } = await import('./adb.js?v=3a77c6700e');
     adb = await connectHeadset(mlog);
     const ok = await installMagiskModule(adb, zip, (m) => mlog(m, m.startsWith('Installed') ? 'ok' : ''));

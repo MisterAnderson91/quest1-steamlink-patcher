@@ -377,7 +377,7 @@ systemDark.addEventListener('change', applyTheme);
           </ul>
           <div class="actions">
             <button id="module-install">Copy to headset and install</button>
-            <a class="button secondary" href="q1_steamlink_usb.zip?v=8277b119eb" download>Download module</a>
+            <a class="button secondary" href="q1_steamlink_usb.zip?v=3679dfa1f0" download>Download module</a>
           </div>
         </li>
       </ol>
@@ -757,7 +757,7 @@ $('module-install').addEventListener('click', async () => {
   $('module-install').disabled = true;
   let adb;
   try {
-    const zip = await fetchBytes('q1_steamlink_usb.zip?v=8277b119eb');
+    const zip = await fetchBytes('q1_steamlink_usb.zip?v=3679dfa1f0');
     const { connectHeadset, installMagiskModule } = await import('./adb.js?v=c46199b1fc');
     adb = await connectHeadset(mlog);
     const ok = await installMagiskModule(adb, zip, (m) => mlog(m, m.startsWith('Installed') ? 'ok' : ''));
