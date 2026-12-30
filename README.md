@@ -35,9 +35,9 @@ page's log. For problems on the headset, save its log with the web page's
    **allow USB debugging**. Put it on, tick "Always allow from this
    computer" and accept.
 
-Meta no longer supports the Quest 1. If the Developer Mode switch doesn't
-appear for yours in today's Horizon app, please
-[open an issue](../../issues) so it can be documented.
+Meta no longer supports the Quest 1, and the Developer Mode switch is
+controlled by Meta. If it's missing, check that your developer account is
+verified and the headset is paired to the same account.
 
 ## Easiest: the web page
 **https://misteranderson91.github.io/quest1-steamlink-patcher/**
