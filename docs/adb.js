@@ -440,6 +440,7 @@ export async function fixStuckWindow(adb, log) {
 // from a log which one a headset runs.
 const PATCH_BUILDS = {
   '98239a3dc7bfceda22244d09ed97322c9f00b7dc0b079712c083ec6b76f926c5': 'display 0 patch',
+  'fb6aab04fcec7e0b38109e1c08edacb526fff523a919ada71dadd7cc15ccb07e': 'display 0 patch + IPv6 workaround',
   '29f20517b990d42465cf8d8a3db73cef1a10b055f205b9e782a17bbd821e1028': 'old test build (display 0 + cable address swap)',
   '57f87fff38d994ddd20a8a51ed7a07c12b32e80ffd48d259dc328eae4b696238': 'old test build (display 0 + cable address swap with SteamVR check)',
 };
