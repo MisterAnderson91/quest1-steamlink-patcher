@@ -19,7 +19,7 @@
       --code: #262b31;
     }
   }
-  * { box-sizing: border-box; }
+  *, ::before, ::after { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text);
          font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   .wrap { max-width: 1120px; margin: 0 auto; padding: 40px 24px 56px; }
@@ -47,13 +47,13 @@
             gap: 24px; align-items: start; }
   .steps-panel { grid-area: steps; }
   .side { grid-area: side; display: grid; gap: 16px; position: sticky; top: 24px; }
-  .more { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 24px; align-items: start; }
-  #changes { margin-top: 24px; }
-  @media (max-width: 920px) {
-    .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "side" "steps"; }
-    .side { position: static; }
-    .side nav { display: none; }
-    .more { grid-template-columns: minmax(0, 1fr); }
+  #troubleshooting, #changes { margin-top: 24px; }
+  /* Stacked: before you start, the steps, then their output. */
+  @media (max-width: 820px) {
+    .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "before" "steps" "output"; }
+    .side { display: contents; }
+    #before { grid-area: before; }
+    #output { grid-area: output; }
   }
   @media (max-width: 600px) {
     .wrap { padding: 24px 14px 40px; }
@@ -72,6 +72,11 @@
   .steps > li::after { content: ""; position: absolute; left: 17px; top: 44px; bottom: 8px; width: 2px;
                        background: var(--border); }
   .steps > li:last-child::after { display: none; }
+  .steps > li.optional::before { background: transparent; color: var(--muted); border: 2px dashed var(--muted); }
+  .steps > li:has(+ li.optional)::after { background: none; width: 0; border-left: 2px dashed var(--border); }
+  .eyebrow { margin: 0 0 2px; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.05em;
+             text-transform: uppercase; color: var(--muted); }
+  .steps .eyebrow + h2 { margin-top: 0; }
   .steps h2 { font-size: 1.15rem; margin: 5px 0 4px; }
   @media (max-width: 600px) {
     .steps > li { padding-left: 44px; }
@@ -87,8 +92,6 @@
                           border-radius: 50%; background: var(--accent-soft); color: var(--accent);
                           font-size: 0.75rem; font-weight: 700; display: grid; place-items: center; }
   .checklist strong { display: block; }
-  .jump { list-style: none; padding: 0; margin: 0; font-size: 0.95rem; }
-  .jump li + li { margin-top: 6px; }
   .side h2 { font-size: 1.05rem; }
 
   /* Buttons */
@@ -114,16 +117,29 @@
          font: 0.85rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
          white-space: pre-wrap; overflow-wrap: anywhere; }
   #log:empty, .log:empty { display: none; }
+  /* The output panel beside the steps: hidden until there's output, scrolls itself. */
+  #output:has(#log:empty):has(#module-log:empty) { display: none; }
+  #output #log, #output .log { margin-top: 0; max-height: 50vh; overflow-y: auto; }
+  #output #log:not(:empty) + .log { margin-top: 12px; }
+  #module-log::before { content: "Wired streaming module"; display: block; margin-bottom: 4px;
+                        font: 600 0.75rem/1.4 system-ui, sans-serif; color: var(--muted); }
   .notice { border: 1px solid var(--err); border-left-width: 4px; border-radius: 8px; padding: 4px 14px;
             margin-top: 12px; }
+  .notice .button { margin: 0 6px 8px 0; }
   .notice ul { margin: 4px 0; } .notice li { overflow-wrap: anywhere; }
   .warning { border-color: var(--err); margin-bottom: 24px; }
 
   /* Lower sections */
-  .item + .item { border-top: 1px solid var(--border); margin-top: 18px; padding-top: 18px; }
-  .badge { display: inline-block; font-size: 0.75rem; font-weight: 600; color: var(--err);
-           border: 1px solid currentColor; border-radius: 999px; padding: 1px 9px; margin-left: 6px;
-           vertical-align: 2px; }
+  .trouble { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .trouble .item { padding: 0 28px; }
+  .trouble .item:first-child { padding-left: 0; }
+  .trouble .item:last-child { padding-right: 0; }
+  .trouble .item + .item { border-left: 1px solid var(--border); }
+  @media (max-width: 920px) {
+    .trouble { grid-template-columns: minmax(0, 1fr); }
+    .trouble .item { padding: 0; }
+    .trouble .item + .item { border-left: 0; border-top: 1px solid var(--border); margin-top: 18px; padding-top: 18px; }
+  }
   .changes { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px;
              margin: 4px 0 16px; }
   .changes div { background: var(--bg); border-radius: 8px; padding: 14px 16px; font-size: 0.92rem; }
@@ -180,22 +196,8 @@
 
         <li>
           <h2>Patch</h2>
-          <p>Takes a few seconds; the log shows what was changed.</p>
+          <p>Takes a few seconds; the output panel shows what was changed.</p>
           <div class="actions"><button id="patch" disabled>Patch the app</button></div>
-          <div id="log"></div>
-          <div id="unsupported" class="notice" hidden>
-            <p><strong id="unsupported-title"></strong></p>
-            <ul id="unsupported-problems"></ul>
-            <p id="unsupported-effect"></p>
-            <p>This usually just means Valve has updated Steam Link and the patcher needs an update too.
-              Please let us know: the button opens a bug report with the version and the log filled in.</p>
-            <p><a id="unsupported-report" class="button" target="_blank" rel="noopener">Report this version</a>
-              <a class="button secondary" target="_blank" rel="noopener"
-                href="https://github.com/MisterAnderson91/quest1-steamlink-patcher/issues">See if it's already reported</a></p>
-            <p class="muted">Until it's fixed, the Steam Link from an older SteamVR may work: in Steam, open
-              SteamVR's Properties, choose the <code>previous</code> beta under Betas, then patch the APK it
-              installs.</p>
-          </div>
         </li>
 
         <li>
@@ -223,11 +225,50 @@
           <p class="muted">After a SteamVR update, patch the new app again: it installs over the old one and
             keeps your pairing.</p>
         </li>
+        <li class="optional" id="wired">
+          <p class="eyebrow">Optional · rooted headsets only</p>
+          <h2>Wired streaming over USB</h2>
+          <p>Wireless streaming works without any of this. The Quest 1 can't do Steam Link's wired mode by
+            itself: its USB network mode is locked away. On a headset with an unlocked bootloader, root and
+            <strong>Magisk</strong>, a small Magisk module from this project turns it on. Steam Link then
+            streams over the cable with Wi-Fi as a backup (or the cable alone with Wi-Fi off).</p>
+          <ul class="tips">
+            <li>Needs: an original Quest on its final firmware, bootloader unlocked (e.g. with QuestStack, which
+              <strong>wipes the headset</strong>), Magisk installed, and the patched Steam Link from above.</li>
+            <li>Your PC needs no setup: the headset gives it its address on the cable automatically. Tested
+              streaming from SteamOS; Windows should work (it has the USB network driver built in) but is
+              untested.</li>
+            <li>The module sets the headset's cable address to <code>10.86.13.37</code> and the PC's to
+              <code>10.86.13.38</code>. Remove it any time in the Magisk app (Modules), then restart.</li>
+          </ul>
+          <div class="actions">
+            <button id="module-install">Copy to headset and install</button>
+            <a class="button secondary" href="q1_steamlink_usb.zip?v=8277b119eb" download>Download module</a>
+          </div>
+        </li>
       </ol>
     </section>
 
     <aside class="side">
-      <section class="card">
+      <section class="card" id="output" aria-live="polite">
+        <h2>Output</h2>
+        <div id="log"></div>
+        <div id="module-log" class="log"></div>
+        <div id="unsupported" class="notice" hidden>
+          <p><strong id="unsupported-title"></strong></p>
+          <ul id="unsupported-problems"></ul>
+          <p id="unsupported-effect"></p>
+          <p>This usually just means Valve has updated Steam Link and the patcher needs an update too.
+            Please let us know: the button opens a bug report with the version and the log filled in.</p>
+          <p><a id="unsupported-report" class="button" target="_blank" rel="noopener">Report this version</a>
+            <a class="button secondary" target="_blank" rel="noopener"
+              href="https://github.com/MisterAnderson91/quest1-steamlink-patcher/issues">See if it's already reported</a></p>
+          <p class="muted">Until it's fixed, the Steam Link from an older SteamVR may work: in Steam, open
+            SteamVR's Properties, choose the <code>previous</code> beta under Betas, then patch the APK it
+            installs.</p>
+        </div>
+      </section>
+      <section class="card" id="before">
         <h2>Before you start</h2>
         <ul class="checklist">
           <li><strong>Developer mode on</strong> You need a Meta developer account in a verified developer
@@ -245,20 +286,12 @@
           for yours in today's Horizon app, please
           <a href="https://github.com/MisterAnderson91/quest1-steamlink-patcher/issues">open an issue</a>.</p>
       </section>
-      <nav class="card" aria-label="More on this page">
-        <h2>More</h2>
-        <ul class="jump">
-          <li><a href="#troubleshooting">Troubleshooting and logs</a></li>
-          <li><a href="#wired">Wired streaming over USB</a> <span class="muted">(rooted only)</span></li>
-          <li><a href="#changes">What the patch changes</a></li>
-        </ul>
-      </nav>
     </aside>
   </div>
 
-  <div class="more">
-    <section class="card" id="troubleshooting">
-      <h2>Troubleshooting</h2>
+  <section class="card" id="troubleshooting">
+    <h2>Troubleshooting</h2>
+    <div class="trouble">
       <div class="item">
         <h3>Blank or missing Steam Link window</h3>
         <p>A Quest 1 system bug, mostly after minimizing a window. Restart the headset, or use this button
@@ -289,30 +322,8 @@
             it restarts, so if the start of the problem is missing, make it happen again and save again.</p>
         </details>
       </div>
-    </section>
-
-    <section class="card" id="wired">
-      <h2>Wired streaming over USB <span class="badge">Rooted headsets only</span></h2>
-      <p>Wireless streaming works without any of this. The Quest 1 can't do Steam Link's wired mode by
-        itself: its USB network mode is locked away. On a headset with an unlocked bootloader, root and
-        <strong>Magisk</strong>, a small Magisk module from this project turns it on. Steam Link then
-        streams over the cable with Wi-Fi as a backup (or the cable alone with Wi-Fi off).</p>
-      <ul class="tips">
-        <li>Needs: an original Quest on its final firmware, bootloader unlocked (e.g. with QuestStack, which
-          <strong>wipes the headset</strong>), Magisk installed, and the patched Steam Link from above.</li>
-        <li>Your PC needs no setup: the headset gives it its address on the cable automatically. Tested
-          streaming from SteamOS; Windows should work (it has the USB network driver built in) but is
-          untested.</li>
-        <li>The module sets the headset's cable address to <code>10.86.13.37</code> and the PC's to
-          <code>10.86.13.38</code>. Remove it any time in the Magisk app (Modules), then restart.</li>
-      </ul>
-      <div class="actions">
-        <button id="module-install">Copy to headset and install</button>
-        <a class="button secondary" href="q1_steamlink_usb.zip?v=8277b119eb" download>Download module</a>
-      </div>
-      <div id="module-log" class="log"></div>
-    </section>
-  </div>
+    </div>
+  </section>
 
   <section class="card" id="changes">
     <h2>What the patch changes</h2>
@@ -383,6 +394,7 @@ function log(msg, cls) {
   line.textContent = msg;
   if (cls) line.className = cls;
   logEl.append(line);
+  logEl.scrollTop = logEl.scrollHeight;
 }
 
 // --- Where the APK is, per platform ----------------------------------------------
@@ -561,6 +573,7 @@ $('module-install').addEventListener('click', async () => {
     line.textContent = msg;
     if (cls) line.className = cls;
     $('module-log').append(line);
+    $('module-log').scrollTop = $('module-log').scrollHeight;
   };
   $('module-log').textContent = '';
   $('module-install').disabled = true;
